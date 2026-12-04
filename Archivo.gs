@@ -77,5 +77,6 @@ function leerRegistros_(m0,m1){
     }
     if(++m>12){m=1;y++;}
   }
-  return out;
+  const anuladas=opsAnuladas_();
+  return out.filter(x=>!anuladas[String(x[12])]);
 }

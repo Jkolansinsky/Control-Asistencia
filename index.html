@@ -98,7 +98,8 @@ async function registrar(emp,horario,conf){
   const op={opId:crypto.randomUUID(),id:emp.id,horario,lat:g&&g.lat,lng:g&&g.lng,acc:g&&g.acc,confianza:+conf.toFixed(3),ts:new Date().toISOString(),origen:'online'};
   const r=await Promise.race([enviar(op),sleep(4000).then(()=>null)]); // la espera máxima percibida es 4 s
   const et=TIPOS.find(t=>t[0]===horario)[1],c=$('cam');
-  if(r&&r.ok){await mark(emp.id,r.hoy||nx(emp.id,horario));c.className='cam ok';msg('✅ '+et,emp.nombre+' · '+r.hora+(r.estatus&&r.estatus!=='OK'?' · '+r.estatus:''));hablar('Registro correcto');}
+  if(r&&r.queuedForReview){await mark(emp.id,nx(emp.id,horario));c.className='cam er';msg('⏳ Marca conservada para revisión de RH',emp.nombre+' · No contará hasta ser aprobada');}
+  else if(r&&r.ok){await mark(emp.id,r.hoy||nx(emp.id,horario));c.className='cam ok';msg('✅ '+et,emp.nombre+' · '+r.hora+(r.estatus&&r.estatus!=='OK'?' · '+r.estatus:''));hablar('Registro correcto');}
   else if(r&&r.code==='YA_REGISTRADO'){await mark(emp.id,r.hoy||nx(emp.id,horario));c.className='cam er';msg('⚠️ Ya estaba registrada',r.msg);}
   else if(!r||['NET','SERVER','LIC'].includes(r.code)||String(r.code).startsWith('AUTH')){await mark(emp.id,nx(emp.id,horario));c.className='cam ok';msg('✅ Guardado en el dispositivo','Se enviará automáticamente');}
   else{c.className='cam er';msg('❌ '+(r.msg||'Error'),emp.nombre);hablar('No se pudo registrar');}

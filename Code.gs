@@ -6,6 +6,8 @@ const CFG={
   HORARIOS:['Hora Entrada','Salida Comida','Entrada Comida','Hora Salida'],
   RADIO_M:200, ACC_MAX:150, BLOQUEAR_FUERA:false, RECIENTES:1500, TOKEN_H:24, TURNO_H:16 // TURNO_H: horas máximas que dura un turno abierto (tus turnos son de 8 a 12 h)
 };
+const TURNOS_HEADERS=['ID','DIA','ENTRADA','SALIDA_COMIDA','ENTRADA_COMIDA','SALIDA','TOLERANCIA_MIN','ACTUALIZADO','ACTUALIZADO_POR','COMIDA_CUENTA'];
+const REV_HEADERS=['ID_REVISION','TIPO','CREADO','EMPLEADO_ID','SUCURSAL','FECHA','HORA','MARCA','ESTADO','MOTIVO','OP_ID','DATOS_JSON','SOLICITADO_POR','REVISADO_POR','REVISADO','NOTA_REVISION'];
 class ApiError extends Error{constructor(c,m,x){super(m);this.code=c;this.extra=x||{};}}
 const ss_=()=>SpreadsheetApp.openById(CFG.CLIENT_SS), tz_=()=>Session.getScriptTimeZone();
 const out_=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -19,6 +21,10 @@ function doPost(e){
     // Reportes para gerentes/administradores desde su celular: se autentican con usuario y contraseña (sin licencia de dispositivo)
     if(a==='reporteLogin') return out_(Object.assign({ok:true},reporteLogin_(r)));
     if(a==='reportePdf') return out_(Object.assign({ok:true},reportePdf_(r,tok_(r.token,'rep'))));
+    if(a==='estadoSistema') return out_(Object.assign({ok:true},estadoSistema_(tok_(r.token,'rep'))));
+    if(a==='revisionesList') return out_(Object.assign({ok:true},revisionesList_(tok_(r.token,'rep'))));
+    if(a==='revisionesDecidir') return out_(Object.assign({ok:true},revisionesDecidir_(r,tok_(r.token,'rep'))));
+    if(a==='solicitarCorreccion') return out_(Object.assign({ok:true},solicitarCorreccion_(r,tok_(r.token,'rep'))));
     const lic=tok_(r.token,'dev'); let res;
     switch(a){
       case 'bootstrap': res=bootstrap_(r); break;
@@ -26,7 +32,10 @@ function doPost(e){
       case 'adminLogin': res=adminLogin_(r,lic); break;
       case 'guardarEmpleado': case 'legacyLote': {
         const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
-        res=a==='guardarEmpleado'?guardar_(r):legacy_(r); break; }
+        res=a==='guardarEmpleado'?guardar_(r,ad.u):legacy_(r); break; }
+      case 'leerHorario': case 'guardarHorario': {
+        const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
+        res=a==='leerHorario'?leerHorario_(r):guardarHorario_(r,ad.u); break; }
       default: throw new ApiError('BAD','Acción no válida');
     }
     return out_(Object.assign({ok:true},res));
@@ -79,6 +88,263 @@ function bootstrap_(r){
   const v=ver_(); if(r.version&&r.version===v) return {unchanged:true,version:v};
   return {version:v,sucursales:sucursales_(),empleados:empleadosConRostro_()};
 }
+function hojaTurnos_(){
+  const ss=ss_(); let sh=ss.getSheetByName('Turnos');
+  if(!sh){sh=ss.insertSheet('Turnos');sh.getRange(1,1,1,TURNOS_HEADERS.length).setValues([TURNOS_HEADERS]);sh.setFrozenRows(1);return sh;}
+  if(sh.getMaxColumns()<TURNOS_HEADERS.length)sh.insertColumnsAfter(sh.getMaxColumns(),TURNOS_HEADERS.length-sh.getMaxColumns());
+  const header=sh.getRange(1,1,1,TURNOS_HEADERS.length).getValues()[0];
+  if(TURNOS_HEADERS.some((x,i)=>String(header[i]||'')!==x)){sh.getRange(1,1,1,TURNOS_HEADERS.length).setValues([TURNOS_HEADERS]);sh.setFrozenRows(1);}
+  return sh;
+}
+function horaTxt_(v){
+  if(v instanceof Date) return Utilities.formatDate(v,tz_(),'HH:mm');
+  const s=String(v||'').trim(); return /^\d{1,2}:\d{2}$/.test(s)?('0'+s).slice(-5):s;
+}
+function leerHorario_(r){
+  const id=String(r.id||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{3,12}$/.test(id)) throw new ApiError('BAD','ID inválido.');
+  const sh=hojaTurnos_(), last=sh.getLastRow(), out=Array.from({length:7},(_,i)=>({dia:i+1,activo:false,entrada:'',salidaComida:'',entradaComida:'',salida:'',tolerancia:15}));
+  if(last>=2) sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues().forEach(x=>{
+    if(String(x[0]).trim().toUpperCase()!==id) return;
+    const d=+x[1]; if(d<1||d>7) return;
+    out[d-1]={dia:d,activo:true,entrada:horaTxt_(x[2]),salidaComida:horaTxt_(x[3]),entradaComida:horaTxt_(x[4]),salida:horaTxt_(x[5]),tolerancia:+x[6]||0,comidaCuenta:x[9]===true};
+  });
+  return {id,horarios:out};
+}
+function guardarHorario_(r,usuario){
+  const id=String(r.id||'').trim().toUpperCase(), hs=r.horarios;
+  if(!/^[A-Z0-9]{3,12}$/.test(id)||!Array.isArray(hs)||hs.length!==7) throw new ApiError('BAD','Horario incompleto.');
+  if(!empMap_()[id]) throw new ApiError('NO_EMP','El empleado no existe.');
+  const rows=[], hm=s=>{const m=String(s||'').match(/^([01]\d|2[0-3]):([0-5]\d)$/);return m?+m[1]*60 + +m[2]:null;};
+  hs.forEach((h,i)=>{
+    if(!h.activo) return;
+    const en=hm(h.entrada), sa=hm(h.salida), so=hm(h.salidaComida), ei=hm(h.entradaComida), tol=Number(h.tolerancia);
+    if(en==null||sa==null||!Number.isInteger(tol)||tol<0||tol>240) throw new ApiError('BAD','Revisa entrada, salida y tolerancia (0-240 min) del día '+(i+1)+'.');
+    if(en===sa) throw new ApiError('BAD','La entrada y salida no pueden ser iguales.');
+    if((h.salidaComida||h.entradaComida)&&(so==null||ei==null||so===ei)) throw new ApiError('BAD','Captura ambas horas de comida del día '+(i+1)+'.');
+    const end=sa<=en?sa+1440:sa;
+    if(so!=null){
+      let a=so<=en?so+1440:so, b=ei<=en?ei+1440:ei;
+      if(b<=a) b+=1440;
+      if(a<=en||b>=end) throw new ApiError('BAD','El descanso debe quedar dentro del turno del día '+(i+1)+'.');
+    }
+    rows.push([id,i+1,h.entrada,h.salidaComida||'',h.entradaComida||'',h.salida,tol,new Date(),usuario,h.comidaCuenta===true]);
+  });
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{
+    const sh=hojaTurnos_(), last=sh.getLastRow();
+    const existing=last>=2?sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues():[];
+    const previous=existing.filter(x=>String(x[0]).trim().toUpperCase()===id),keep=existing.filter(x=>String(x[0]).trim().toUpperCase()!==id);
+    if(last>1) sh.getRange(2,1,last-1,TURNOS_HEADERS.length).clearContent();
+    if(keep.length) sh.getRange(2,1,keep.length,TURNOS_HEADERS.length).setValues(keep);
+    if(rows.length) sh.getRange(keep.length+2,1,rows.length,TURNOS_HEADERS.length).setValues(rows);
+    audit_(usuario,'GUARDAR_HORARIO',id,'',JSON.stringify({antes:previous,despues:rows}));
+    return {id,dias:rows.length,advertencias:advertenciasHorario_(rows)};
+  }finally{lock.releaseLock();}
+}
+function advertenciasHorario_(rows){
+  const year=new Date().getFullYear(),maxSemanal=year>=2030?40:year===2029?42:year===2028?44:year===2027?46:48,total={minutos:0},avisos=[];
+  rows.forEach(r=>{
+    const start=minutosHora_(r[2]),end0=minutosHora_(r[5]);if(start==null||end0==null)return;
+    const end=end0<=start?end0+1440:end0,elapsed=end-start;
+    let breakMinutes=0,bs=minutosHora_(r[3]),be=minutosHora_(r[4]);
+    if(bs!=null&&be!=null){if(bs<=start)bs+=1440;if(be<=start)be+=1440;if(be<=bs)be+=1440;breakMinutes=be-bs;}
+    const work=elapsed-(r[9]===true?0:breakMinutes);total.minutos+=work;
+    let night=0;for(let m=start;m<end;m++){const t=m%1440;if(t>=1200||t<360)night++;}
+    const dailyLimit=night>=210?420:night?450:480;
+    if(work>dailyLimit)avisos.push('Día '+r[1]+': '+Math.round((work-dailyLimit)/60*10)/10+' h sobre el máximo diario de referencia.');
+  });
+  if(total.minutos>maxSemanal*60)avisos.push('La jornada semanal configurada supera '+maxSemanal+' h para '+year+'.');
+  return avisos;
+}
+function horarioDia_(id,fecha){
+  const d=+Utilities.formatDate(fecha,tz_(),'u'), sh=hojaTurnos_(), last=sh.getLastRow();
+  if(last<2) return null;
+  const row=sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues().find(x=>String(x[0]).trim().toUpperCase()===id&&+x[1]===d);
+  return row?{entrada:horaTxt_(row[2]),salidaComida:horaTxt_(row[3]),entradaComida:horaTxt_(row[4]),salida:horaTxt_(row[5]),tolerancia:+row[6]||0,comidaCuenta:row[9]===true}:null;
+}
+function hojaRevisiones_(){
+  const ss=ss_();let sh=ss.getSheetByName('Revisiones');
+  if(!sh){sh=ss.insertSheet('Revisiones');sh.getRange(1,1,1,REV_HEADERS.length).setValues([REV_HEADERS]);sh.setFrozenRows(1);}
+  return sh;
+}
+function hojaAuditoria_(){
+  const ss=ss_();let sh=ss.getSheetByName('Auditoria');
+  if(!sh){sh=ss.insertSheet('Auditoria');sh.getRange(1,1,1,6).setValues([['FECHA','USUARIO','ACCION','EMPLEADO_ID','OP_ID','DETALLE']]);sh.setFrozenRows(1);}
+  return sh;
+}
+function audit_(usuario,accion,id,opId,detalle){
+  hojaAuditoria_().appendRow([new Date(),usuario||'sistema',accion,id||'',opId||'',String(detalle||'').slice(0,2000)]);
+}
+function nuevaRevision_(x){
+  const id=Utilities.getUuid(),sh=hojaRevisiones_();
+  sh.appendRow([id,x.tipo,new Date(),x.id||'',x.sucursal||'',x.fecha||'',x.hora||'',x.marca||'','PENDIENTE',x.motivo||'',x.opId||'',JSON.stringify(x.datos||{}),x.solicitadoPor||'sistema','','','']);
+  return id;
+}
+function revisionExiste_(tipo,opId){
+  const sh=hojaRevisiones_(),last=sh.getLastRow();
+  return last>=2&&sh.getRange(2,2,last-1,10).getValues().some(x=>String(x[0])===tipo&&String(x[9])===opId);
+}
+function filaRevision_(id){
+  const sh=hojaRevisiones_(),last=sh.getLastRow();if(last<2)return null;
+  const vals=sh.getRange(2,1,last-1,REV_HEADERS.length).getValues();
+  for(let i=0;i<vals.length;i++) if(String(vals[i][0])===id)return {sh,row:i+2,v:vals[i]};
+  return null;
+}
+function sucPermitida_(p,id){
+  const emp=empMap_()[id];
+  if(!emp) throw new ApiError('NO_EMP','El empleado no existe.');
+  if(p.rol==='gerente'&&String(emp.s).toUpperCase()!==String(p.suc).toUpperCase()) throw new ApiError('AUTH_ADMIN','Sin permiso para esta sucursal.');
+  return emp;
+}
+function revisionesList_(p){
+  const sh=hojaRevisiones_(),last=sh.getLastRow();if(last<2)return {revisiones:[]};
+  const rows=sh.getRange(2,1,last-1,REV_HEADERS.length).getValues(),out=[];
+  rows.forEach(v=>{
+    if(String(v[8])!=='PENDIENTE')return;
+    if(p.rol==='gerente'&&String(v[4]).toUpperCase()!==String(p.suc).toUpperCase())return;
+    let datos={};try{datos=JSON.parse(String(v[11]||'{}'));}catch(e){}
+    const fecha=v[5] instanceof Date?Utilities.formatDate(v[5],tz_(),'yyyy-MM-dd'):String(v[5]||'');
+    const hora=v[6] instanceof Date?Utilities.formatDate(v[6],tz_(),'HH:mm:ss'):String(v[6]||'');
+    out.push({id:String(v[0]),tipo:String(v[1]),creado:hh_(v[2]),empleado:String(v[3]),sucursal:String(v[4]),fecha,hora,marca:String(v[7]),motivo:String(v[9]),opId:String(v[10]),datos});
+  });
+  return {revisiones:out.slice(-200).reverse()};
+}
+function estadoSistema_(p){
+  const sh=ss_().getSheetByName('Revisiones'),last=sh?sh.getLastRow():0;let pendientes=0;
+  if(last>=2)sh.getRange(2,1,last-1,REV_HEADERS.length).getValues().forEach(x=>{
+    if(String(x[8])==='PENDIENTE'&&(p.rol!=='gerente'||String(x[4]).toUpperCase()===String(p.suc).toUpperCase()))pendientes++;
+  });
+  const reg=ss_().getSheetByName('Registros'),lastReg=reg.getLastRow(),ultima=lastReg>=2?reg.getRange(lastReg,18).getValue():'';
+  return {pendientes,ultimaMarca:ultima instanceof Date?Utilities.formatDate(ultima,tz_(),'dd/MM/yyyy HH:mm'):'Sin marcas',
+    ultimoRespaldo:PropertiesService.getScriptProperties().getProperty('BACKUP_AT')||'Pendiente de configurar',
+    estadoRespaldo:PropertiesService.getScriptProperties().getProperty('BACKUP_STATUS')||'Sin ejecutar',
+    ultimoArchivo:PropertiesService.getScriptProperties().getProperty('ARCH_ULTIMO')||'Sin archivar aún'};
+}
+function solicitarCorreccion_(r,p){
+  if(p.rol!=='admin'&&p.rol!=='gerente') throw new ApiError('AUTH_ADMIN','Sin permiso para solicitar correcciones.');
+  const id=String(r.id||'').trim().toUpperCase(), fecha=String(r.fecha||''), hora=String(r.hora||''), marca=String(r.marca||''), accion=String(r.accion||'AGREGAR');
+  if(!/^[A-Z0-9]{3,12}$/.test(id)||!fechaISOValida_(fecha)||!String(r.motivo||'').trim()) throw new ApiError('BAD','Captura empleado, fecha válida y motivo.');
+  if(accion!=='ANULAR'&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)||CFG.HORARIOS.indexOf(marca)<0)) throw new ApiError('BAD','Captura una hora y tipo de marca válidos.');
+  const emp=sucPermitida_(p,id), datos={accion,fecha,hora,marca,opId:String(r.opId||'').trim(),fechaOriginal:String(r.fechaOriginal||'')};
+  if((accion==='ANULAR'||accion==='REEMPLAZAR')&&!datos.opId) throw new ApiError('BAD','Indica el ID de operación que se corregirá.');
+  if((accion==='ANULAR'||accion==='REEMPLAZAR')&&!fechaISOValida_(datos.fechaOriginal)) throw new ApiError('BAD','Indica una fecha original válida para la marca.');
+  if(accion!=='AGREGAR'&&accion!=='ANULAR'&&accion!=='REEMPLAZAR') throw new ApiError('BAD','Tipo de corrección inválido.');
+  if(accion!=='ANULAR'&&Utilities.parseDate(fecha+' '+hora,tz_(),'yyyy-MM-dd HH:mm')>new Date()) throw new ApiError('BAD','La corrección no puede estar en el futuro.');
+  const rev=nuevaRevision_({tipo:'CORRECCION',id,sucursal:emp.s,fecha,hora,marca,motivo:String(r.motivo).trim(),opId:datos.opId,datos,solicitadoPor:p.u});
+  audit_(p.u,'SOLICITAR_CORRECCION',id,datos.opId,JSON.stringify({revision:rev,accion}));
+  return {id:rev};
+}
+function buscarRegistroOp_(opId,fecha){
+  if(!opId)return null;
+  const mes=String(fecha||'').slice(0,7),year=+String(fecha||'').slice(0,4);
+  const find=sh=>{
+    if(!sh||sh.getLastRow()<2)return null;
+    const n=sh.getLastRow()-1,ids=sh.getRange(2,13,n,1).getValues(),i=ids.findIndex(x=>String(x[0])===opId);
+    return i<0?null:{sheet:sh,row:i+2,data:sh.getRange(i+2,1,1,20).getValues()[0]};
+  };
+  const current=find(ss_().getSheetByName('Registros'));if(current)return current;
+  if(!/^\d{4}-\d{2}$/.test(mes))return null;
+  const arch=archivoAnio_(year,false);return arch?find(arch.getSheetByName(mes)):null;
+}
+function opsAnuladas_(){
+  const sh=ss_().getSheetByName('Revisiones'),last=sh?sh.getLastRow():0,out={};
+  if(last<2)return out;
+  sh.getRange(2,1,last-1,REV_HEADERS.length).getValues().forEach(x=>{
+    if(String(x[1])!=='CORRECCION'||String(x[8])!=='APROBADA')return;
+    try{const d=JSON.parse(String(x[11]||'{}'));if((d.accion==='ANULAR'||d.accion==='REEMPLAZAR')&&d.opId)out[String(d.opId)]=true;}catch(e){}
+  });
+  return out;
+}
+function extraAprobadaPorEmpleado_(k0,k1){
+  const sh=ss_().getSheetByName('Revisiones'),last=sh?sh.getLastRow():0,out={};
+  if(last<2)return out;
+  const anuladas=opsAnuladas_();
+  sh.getRange(2,1,last-1,REV_HEADERS.length).getValues().forEach(x=>{
+    if(String(x[1])!=='EXTRA'||String(x[8])!=='APROBADA'||anuladas[String(x[10])])return;
+    const fecha=x[5] instanceof Date?Utilities.formatDate(x[5],tz_(),'yyyy-MM-dd'):String(x[5]||'');if(fecha<k0||fecha>k1)return;
+    try{const d=JSON.parse(String(x[11]||'{}')),id=String(x[3]||'').toUpperCase();out[id]=(out[id]||0)+(Number(d.minutosAprobados)||0);}catch(e){}
+  });
+  return out;
+}
+function insertarMarcaAprobada_(d,usuario,origen,nota){
+  const id=String(d.id||'').trim().toUpperCase(),mark=String(d.horario||'');
+  if(!empMap_()[id]||CFG.HORARIOS.indexOf(mark)<0)throw new ApiError('BAD','No se puede aprobar una marca sin empleado y tipo válidos.');
+  const t=d.fecha&&d.hora?Utilities.parseDate(d.fecha+' '+d.hora,tz_(),'yyyy-MM-dd HH:mm'):new Date(d.ts);
+  if(isNaN(t.getTime()))throw new ApiError('BAD','La fecha/hora de la marca no es válida.');
+  const emp=empMap_()[id],fecha=fk_(t),hora=Utilities.formatDate(t,tz_(),'HH:mm:ss');
+  const op=String(d.opId||('REV-'+Utilities.getUuid()));
+  if(buscarRegistroOp_(op,fecha))return;
+  const tieneGps=d.lat!=null&&isFinite(+d.lat)&&d.lng!=null&&isFinite(+d.lng),lat=+d.lat,lng=+d.lng,acc=Math.round(+d.acc||0);
+  let sg='',dist='',est='SIN_GPS';
+  if(tieneGps){
+    let b=null,bd=Infinity;sucursales_().forEach(s=>{const x=hav_(lat,lng,s.lat,s.lng);if(x<bd){bd=x;b=s;}});
+    if(b){dist=Math.round(bd);if(bd<=b.radio){sg=b.nombre;est=acc>CFG.ACC_MAX?'GPS_IMPRECISO':'OK';}else est='FUERA_DE_RANGO';}
+  }
+  const sh=ss_().getSheetByName('Registros'),last=sh.getLastRow();
+  if(sh.getMaxColumns()<20)sh.insertColumnsAfter(sh.getMaxColumns(),20-sh.getMaxColumns());
+  const f=[id,t,sg||emp.s,mark,tieneGps?lat.toFixed(6)+', '+lng.toFixed(6):'Sin GPS',emp.n,Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),hora,sg,dist,acc||'',est,op,'',origen,+d.confianza||0,emp.s,new Date(),Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),nota||''];
+  sh.getRange(last+1,1,1,20).setNumberFormats([['@','dd/MM/yyyy HH:mm:ss','@','@','@','@','dd/MM/yyyy','@','@','0','0','@','@','@','@','0.000','@','dd/MM/yyyy HH:mm:ss','dd/MM/yyyy','@']]).setValues([f]);
+  audit_(usuario,origen.toUpperCase(),id,op,nota||'');
+}
+function aplicarCorreccion_(rev,p,datos){
+  const accion=datos.accion,id=String(datos.id||'').toUpperCase();
+  if(accion==='ANULAR'||accion==='REEMPLAZAR'){
+    if(opsAnuladas_()[String(datos.opId)])throw new ApiError('BAD','La marca original ya fue anulada o reemplazada.');
+    const original=buscarRegistroOp_(datos.opId,datos.fechaOriginal||datos.fecha);
+    if(!original||String(original.data[0]).trim().toUpperCase()!==id)throw new ApiError('BAD','No se encontró la marca original para corregir.');
+    datos.marcaOriginal=String(original.data[3]);datos.fechaOriginal=fk_(original.data[6]);
+  }
+  if(accion==='AGREGAR'||accion==='REEMPLAZAR'){
+    const opId='CORR-'+rev.v[0];
+    insertarMarcaAprobada_({id,horario:datos.marca,fecha:datos.fecha,hora:datos.hora,opId},p.u,'correccion_aprobada','Corrección aprobada: '+rev.v[0]);
+    if(datos.marca==='Hora Salida')recalcularExtraCorregida_(id,datos.fecha,datos.hora,opId,accion==='REEMPLAZAR'?datos.opId:'');
+  }
+}
+function recalcularExtraCorregida_(id,fecha,hora,opId,opOriginal){
+  if(revisionExiste_('EXTRA',opId))return;
+  const salida=Utilities.parseDate(fecha+' '+hora,tz_(),'yyyy-MM-dd HH:mm'),base=Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd');
+  const m0=fk_(new Date(base.getTime()-864e5)),m1=fk_(new Date(base.getTime()+864e5));
+  const eventos=leerRegistros_(m0,m1).filter(x=>String(x[0]).trim().toUpperCase()===id&&(!opOriginal||String(x[12])!==opOriginal))
+    .map(x=>({h:String(x[3]),t:ts_(x),op:String(x[12])})).filter(x=>x.t&&x.t<=salida.getTime()&&salida.getTime()-x.t<CFG.TURNO_H*36e5)
+    .sort((a,b)=>a.t-b.t);
+  let inicio=0;eventos.forEach((x,i)=>{if(x.h==='Hora Salida'&&x.op!==opId)inicio=i+1;});
+  const turno=eventos.slice(inicio),ent=turno.find(x=>x.h==='Hora Entrada');
+  if(!ent)return;
+  const sch=horarioDia_(id,new Date(ent.t)),ot=minutosExtra_(turno,salida,sch);
+  const fechaJornada=fk_(new Date(ent.t)),horaSalida=Utilities.formatDate(salida,tz_(),'HH:mm:ss');
+  if(ot.incompleto&&!revisionExiste_('INCIDENCIA',opId))nuevaRevision_({tipo:'INCIDENCIA',id,sucursal:empMap_()[id].s,fecha:fechaJornada,hora:horaSalida,marca:'Hora Salida',
+    opId,motivo:'No se pudo calcular jornada completa; faltan marcas de comida después de la corrección.',datos:{opId}});
+  if(ot.minutos>0)nuevaRevision_({tipo:'EXTRA',id,sucursal:empMap_()[id].s,fecha:fechaJornada,hora:horaSalida,marca:'Hora Salida',
+    opId,motivo:'Tiempo adicional estimado tras la corrección: '+ot.minutos+' min; requiere autorización de RH.',
+    datos:{minutosCandidatos:ot.minutos,horario:sch}});
+}
+function revisionesDecidir_(r,p){
+  if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para revisar.');
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{
+  const rev=filaRevision_(String(r.id||''));if(!rev||String(rev.v[8])!=='PENDIENTE')throw new ApiError('BAD','La revisión ya no está pendiente.');
+  if(p.rol==='gerente'&&String(rev.v[4]).toUpperCase()!==String(p.suc).toUpperCase())throw new ApiError('AUTH_ADMIN','Sin permiso para esta sucursal.');
+  const tipo=String(rev.v[1]),decision=String(r.decision||'');
+  if(tipo==='SECUENCIA'||tipo==='INCIDENCIA'){
+    if(decision!=='REVISADO'&&decision!=='RECHAZAR')throw new ApiError('BAD','Decisión inválida.');
+  }else if(decision!=='APROBAR'&&decision!=='RECHAZAR')throw new ApiError('BAD','Decisión inválida.');
+  let datos={};try{datos=JSON.parse(String(rev.v[11]||'{}'));}catch(e){throw new ApiError('BAD','Datos de revisión inválidos.');}
+  if(decision==='APROBAR'){
+    if(tipo==='OFFLINE')insertarMarcaAprobada_(datos,p.u,'offline_revisado','Aprobada revisión '+rev.v[0]);
+    if(tipo==='CORRECCION')aplicarCorreccion_(rev,p,datos);
+    if(tipo==='EXTRA'){
+      const max=Number(datos.minutosCandidatos)||0,mins=Number(r.minutosAprobados==null?max:r.minutosAprobados);
+      if(!Number.isInteger(mins)||mins<1||mins>max)throw new ApiError('BAD','Los minutos autorizados deben estar entre 1 y '+max+'.');
+      datos.minutosAprobados=mins;datos.autorizadaPor=p.u;
+    }
+  }
+  const estado=tipo==='SECUENCIA'||tipo==='INCIDENCIA'?'REVISADA':decision==='APROBAR'?'APROBADA':'RECHAZADA';
+  rev.sh.getRange(rev.row,9,1,8).setValues([[estado,rev.v[9],rev.v[10],JSON.stringify(datos),rev.v[12],p.u,new Date(),String(r.nota||'').slice(0,500)]]);
+  audit_(p.u,'REVISION_'+estado,String(rev.v[3]),String(rev.v[10]),tipo+' '+rev.v[0]+' '+String(r.nota||''));
+  return {id:String(rev.v[0]),estado};
+  }finally{lock.releaseLock();}
+}
 function sucursales_(){
   const c=CacheService.getScriptCache(), h=c.get('SUC'); if(h) return JSON.parse(h);
   const d=ss_().getSheetByName('Sucursales').getDataRange().getValues(), o=[];
@@ -114,16 +380,51 @@ function fk_(v){
   const s=String(v||'').trim(), m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   return m?m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2):s.slice(0,10);
 }
+function fechaISOValida_(s){
+  const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!m)return false;
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+  return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()+1===+m[2]&&d.getUTCDate()===+m[3];
+}
 
 // ---------- Registrar (idempotente, con candado, sucursal calculada en servidor) ----------
+function datosMarca_(r){
+  return {id:String(r.id||'').trim().toUpperCase(),opId:String(r.opId||''),horario:String(r.horario||''),
+    ts:String(r.ts||''),lat:r.lat==null?null:+r.lat,lng:r.lng==null?null:+r.lng,acc:+r.acc||0,
+    confianza:+r.confianza||0,origen:String(r.origen||'')};
+}
+function operacionExiste_(op){
+  if(!op)return false;
+  const sh=ss_().getSheetByName('Registros'),last=sh.getLastRow(),st=Math.max(2,last-CFG.RECIENTES+1);
+  if(last>=2&&sh.getRange(st,13,last-st+1,1).getValues().some(x=>String(x[0])===op))return true;
+  const rev=hojaRevisiones_(),lr=rev.getLastRow();
+  return lr>=2&&rev.getRange(2,11,lr-1,1).getValues().some(x=>String(x[0])===op);
+}
+function encolarOffline_(r,emp,motivo){
+  const d=datosMarca_(r),t=new Date(d.ts),valid=!isNaN(t.getTime());
+  const rev=nuevaRevision_({tipo:'OFFLINE',id:d.id,sucursal:emp?emp.s:'',fecha:valid?fk_(t):'',hora:valid?Utilities.formatDate(t,tz_(),'HH:mm:ss'):'',
+    marca:d.horario,motivo,opId:d.opId,datos:d});
+  return {queuedForReview:true,reviewId:rev,msg:'Marca conservada para revisión de RH.'};
+}
+function minutosHora_(s){const m=String(s||'').match(/^([01]\d|2[0-3]):([0-5]\d)$/);return m?+m[1]*60 + +m[2]:null;}
+function minutosExtra_(turno,cuando,sch){
+  const ent=turno.find(x=>x.h==='Hora Entrada'),salComida=turno.find(x=>x.h==='Salida Comida'),entComida=turno.find(x=>x.h==='Entrada Comida');
+  if(!sch||!ent)return {minutos:0,incompleto:false};
+  const incompleto=!sch.comidaCuenta&&((sch.salidaComida||sch.entradaComida)&&(!salComida||!entComida));
+  const fecha=fk_(new Date(ent.t)),inicio=Utilities.parseDate(fecha+' '+sch.entrada,tz_(),'yyyy-MM-dd HH:mm');
+  let fin=Utilities.parseDate(fecha+' '+sch.salida,tz_(),'yyyy-MM-dd HH:mm');
+  if(fin<=inicio)fin=new Date(fin.getTime()+864e5);
+  return {minutos:Math.max(0,Math.floor((cuando-fin)/60000)),incompleto};
+}
 function registrar_(r,lic){
   const id=String(r.id||'').trim().toUpperCase(), hor=String(r.horario||''), op=String(r.opId||'');
   if(!id||op.length<8||CFG.HORARIOS.indexOf(hor)<0) throw new ApiError('BAD','Datos incompletos');
-  const emp=empMap_()[id];
-  if(!emp) throw new ApiError('NO_EMP','El ID '+id+' no existe.');
-  if(!emp.a) throw new ApiError('BAJA','Empleado dado de baja.');
-  const ahora=new Date(); let cuando=ahora, origen='online';
-  if(r.origen==='diferido'){const t=new Date(r.ts); if(!isNaN(t)&&t<=ahora&&ahora-t<6048e5){cuando=t;origen='diferido';}}
+  const ahora=new Date(); let cuando=ahora, origen='online',offlineProblem='';
+  if(r.origen==='diferido'){
+    const t=new Date(r.ts);
+    origen='diferido';
+    if(isNaN(t.getTime())||t>ahora||ahora-t>=6048e5)offlineProblem='Hora offline inválida o fuera del límite de 7 días.';
+    else cuando=t;
+  }
   const tieneGps=r.lat!=null&&isFinite(+r.lat)&&isFinite(+r.lng), lat=+r.lat, lng=+r.lng, acc=Math.round(+r.acc||0);
   let sg='', dist='', est='SIN_GPS';
   if(tieneGps){
@@ -131,17 +432,33 @@ function registrar_(r,lic){
     sucursales_().forEach(s=>{const d=hav_(lat,lng,s.lat,s.lng); if(d<bd){bd=d;b=s;}});
     if(b){dist=Math.round(bd); if(bd<=b.radio){sg=b.nombre; est=acc>CFG.ACC_MAX?'GPS_IMPRECISO':'OK';} else est='FUERA_DE_RANGO';}
   }
-  if(CFG.BLOQUEAR_FUERA&&(est==='SIN_GPS'||est==='FUERA_DE_RANGO')) throw new ApiError('GPS','Ubicación no válida para registrar.');
+  if(CFG.BLOQUEAR_FUERA&&(est==='SIN_GPS'||est==='FUERA_DE_RANGO')){
+    if(r.origen==='diferido')offlineProblem='Ubicación fuera de la regla configurada; requiere revisión.';
+    else throw new ApiError('GPS','Ubicación no válida para registrar.');
+  }
   const fecha=fk_(cuando), hora=Utilities.formatDate(cuando,tz_(),'HH:mm:ss');
   const lock=LockService.getScriptLock(); lock.waitLock(20000);
   try{
+    if(operacionExiste_(op))return {repetido:true,hora};
+    const emp=empMap_()[id];
+    if(!emp){
+      if(origen==='diferido')return encolarOffline_(r,null,'Empleado no encontrado al sincronizar.');
+      throw new ApiError('NO_EMP','El ID '+id+' no existe.');
+    }
+    if(!emp.a){
+      if(origen==='diferido')return encolarOffline_(r,emp,'Empleado dado de baja antes de sincronizar.');
+      throw new ApiError('BAJA','Empleado dado de baja.');
+    }
+    if(offlineProblem)return encolarOffline_(r,emp,offlineProblem);
     const sh=ss_().getSheetByName('Registros');
     if(sh.getMaxColumns()<20) sh.insertColumnsAfter(sh.getMaxColumns(),20-sh.getMaxColumns());
     const last=sh.getLastRow(), st=Math.max(2,last-CFG.RECIENTES+1);
     const rows=last>=2?sh.getRange(st,1,last-st+1,20).getValues():[];
+    const anuladas=opsAnuladas_();
     // ---- Lógica por TURNO (no por fecha): un turno va de una entrada a su salida, aunque cruce la medianoche ----
     const T=cuando.getTime(), mine=[]; let rep=false;
     rows.forEach(x=>{
+      if(anuladas[String(x[12])])return;
       if(String(x[12])===op) rep=true;
       if(String(x[0]).trim().toUpperCase()===id){const t=ts_(x); if(t&&t<=T&&T-t<CFG.TURNO_H*36e5) mine.push({t,h:String(x[3]),hr:hh_(x[7])});}
     });
@@ -153,14 +470,27 @@ function registrar_(r,lic){
     if(dupR) throw new ApiError('YA_REGISTRADO','Ya registraste "'+hor+'" en este turno a las '+dupR.hr+'.',{hora:dupR.hr,hoy});
     const ent=turno.find(m=>m.h==='Hora Entrada');
     const jornada=hor==='Hora Entrada'?fecha:(ent?fk_(new Date(ent.t)):fecha); // la salida de las 00:01 cuenta en la jornada del día que entró
-    const nota=hor!=='Hora Entrada'&&!ent?'SIN_ENTRADA':'';
+    const sch=horarioDia_(id,ent?new Date(ent.t):cuando),notas=[];
+    const prev=turno.slice().sort((a,b)=>a.t-b.t).map(x=>x.h),expected=CFG.HORARIOS[prev.length];
+    if(hor!=='Hora Entrada'&&!ent)notas.push('SIN_ENTRADA');
+    if(expected&&expected!==hor)notas.push('ORDEN_ESPERADO:'+expected);
+    if(hor==='Hora Entrada'&&sch){
+      const entradaPlan=Utilities.parseDate(fecha+' '+sch.entrada,tz_(),'yyyy-MM-dd HH:mm');
+      const demora=Math.floor((cuando-entradaPlan)/60000);
+      if(demora>sch.tolerancia)notas.push('RETARDO:'+(demora-sch.tolerancia)+' min fuera de tolerancia (llegada '+demora+' min tarde)');
+    }
+    const nota=notas.join('; ');
     const sr=sg||emp.s;
     const f=[id,cuando,sr,hor,tieneGps?lat.toFixed(6)+', '+lng.toFixed(6):'Sin GPS',emp.n,Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),hora,sg,dist,acc||'',est,op,lic.lic,origen,+r.confianza||'',emp.s,ahora,Utilities.parseDate(jornada,tz_(),'yyyy-MM-dd'),nota];
     sh.getRange(last+1,1,1,20)
       .setNumberFormats([['@','dd/MM/yyyy HH:mm:ss','@','@','@','@','dd/MM/yyyy','@','@','0','0','@','@','@','@','0.000','@','dd/MM/yyyy HH:mm:ss','dd/MM/yyyy','@']])
       .setValues([f]);
+    if(notas.length)nuevaRevision_({tipo:'INCIDENCIA',id,sucursal:emp.s,fecha,hora,marca:hor,motivo:nota,opId:op,datos:datosMarca_(r)});
+    const ot=hor==='Hora Salida'?minutosExtra_(turno,cuando,sch):{minutos:0,incompleto:false};
+    if(ot.incompleto)nuevaRevision_({tipo:'INCIDENCIA',id,sucursal:emp.s,fecha,hora,marca:hor,motivo:'No se pudo calcular jornada completa; faltan marcas de comida.',opId:op,datos:datosMarca_(r)});
+    if(ot.minutos>0)nuevaRevision_({tipo:'EXTRA',id,sucursal:emp.s,fecha:jornada,hora,marca:hor,motivo:'Tiempo adicional estimado: '+ot.minutos+' min; requiere autorización de RH.',opId:op,datos:{minutosCandidatos:ot.minutos,horario:sch}});
     SpreadsheetApp.flush();
-    return {nombre:emp.n,sucursal:sr,estatus:est,hora,hoy:hor==='Hora Salida'?[]:hoy.concat(hor)};
+    return {nombre:emp.n,sucursal:sr,estatus:est,hora,hoy:hor==='Hora Salida'?[]:hoy.concat(hor),minutosExtra:ot.minutos};
   }finally{lock.releaseLock();}
 }
 
@@ -226,7 +556,7 @@ function crearGerente(){
 }
 
 // ---------- Admin: alta/edición (solo descriptor facial, nunca foto) ----------
-function guardar_(r){
+function guardar_(r,usuario){
   const id=String(r.id||'').trim().toUpperCase();
   if(!/^[A-Z0-9]{3,12}$/.test(id)) throw new ApiError('BAD','ID inválido (3-12 letras o números).');
   let ds=null;
@@ -244,10 +574,12 @@ function guardar_(r){
       if(!r.nombre||!r.sucursal||!ds) throw new ApiError('BAD','Para un empleado nuevo captura nombre, sucursal y rostro.');
       row=sh.getLastRow()+1; sh.getRange(row,1,1,3).setNumberFormat('@').setValues([[id,r.sucursal,now]]);
     }
+    const before={sucursal:String(sh.getRange(row,2).getValue()||''),nombre:String(sh.getRange(row,5).getValue()||''),status:String(sh.getRange(row,6).getValue()||''),puesto:String(sh.getRange(row,7).getValue()||'')};
     const set=(c,v)=>sh.getRange(row,c).setValue(v);
     if(r.sucursal) set(2,r.sucursal); if(r.nombre) set(5,r.nombre); if(r.status) set(6,r.status); if(r.puesto) set(7,r.puesto);
     if(ds){set(9,ds); set(8,''); set(10,now); set(11,now);} // set(11)=fecha del consentimiento; borra la foto antigua
     if(String(r.status||'').toLowerCase()==='baja') set(9,''); // al dar de baja se elimina el dato biométrico
+    audit_(usuario,'GUARDAR_EMPLEADO',id,'',JSON.stringify({antes:before,despues:{sucursal:r.sucursal||before.sucursal,nombre:r.nombre||before.nombre,status:r.status||before.status,puesto:r.puesto||before.puesto}}));
     bump_(); return {id};
   }finally{lock.releaseLock();}
 }
@@ -270,6 +602,55 @@ function configuracionInicial(){
   reg.getRange('A2:A').setNumberFormat('@');
   ss.getSheetByName('BD').getRange(1,9,1,3).setValues([['descriptor','actualizado','consentimiento']]);
   ss.getSheetByName('admin').getRange(1,5,1,4).setValues([['Hash','Salt','Rol','Sucursal']]);
+  hojaTurnos_();hojaRevisiones_();hojaAuditoria_();
   instalarDisparadores(); if(!ss.getSheetByName('Reporte')) prepararReporte();
   bump_(); Logger.log('Listo. Ahora implementa la web app.');
+}
+function carpetaRespaldos_(){
+  const file=DriveApp.getFileById(CFG.CLIENT_SS),parents=file.getParents(),parent=parents.hasNext()?parents.next():DriveApp.getRootFolder();
+  const name='Respaldos_Control_Asistencia',found=parent.getFoldersByName(name);
+  return found.hasNext()?found.next():parent.createFolder(name);
+}
+function actualizarMonitoreo_(estado,detalle){
+  const ss=ss_();let sh=ss.getSheetByName('Monitoreo');
+  if(!sh){sh=ss.insertSheet('Monitoreo');sh.setFrozenRows(1);}
+  const rev=ss.getSheetByName('Revisiones'),lr=rev?rev.getLastRow():0;
+  let pendientes=0;if(lr>=2)rev.getRange(2,9,lr-1,1).getValues().forEach(x=>{if(String(x[0])==='PENDIENTE')pendientes++;});
+  const reg=ss.getSheetByName('Registros'),rr=reg.getLastRow(),ultima=rr>=2?reg.getRange(rr,18).getValue():'';
+  const data=[['Indicador','Valor'],['Último respaldo',PropertiesService.getScriptProperties().getProperty('BACKUP_AT')||'Pendiente'],
+    ['Estado del respaldo',estado||PropertiesService.getScriptProperties().getProperty('BACKUP_STATUS')||'Sin ejecutar'],
+    ['Detalle',detalle||''],['Revisiones pendientes',pendientes],['Última marca recibida',ultima],
+    ['Último archivo mensual',PropertiesService.getScriptProperties().getProperty('ARCH_ULTIMO')||'Sin archivar aún']];
+  sh.clearContents();sh.getRange(1,1,data.length,2).setValues(data);sh.getRange(1,1,1,2).setFontWeight('bold');
+}
+function respaldoDiario(){
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try{
+    const now=new Date(),date=Utilities.formatDate(now,tz_(),'yyyy-MM-dd'),folder=carpetaRespaldos_(),parent=DriveApp.getFileById(CFG.CLIENT_SS).getParents();
+    const backupName='Asistencia-Backup-Diario-'+date,exists=folder.getFilesByName(backupName);
+    if(!exists.hasNext())DriveApp.getFileById(CFG.CLIENT_SS).makeCopy(backupName,folder);
+    const sourceFolder=parent.hasNext()?parent.next():DriveApp.getRootFolder(),files=sourceFolder.getFiles(),month=Utilities.formatDate(now,tz_(),'yyyy-MM');
+    const names=[];while(files.hasNext()){const f=files.next(),m=f.getName().match(/^Registros (\d{4})$/);if(m)names.push({file:f,year:m[1]});}
+    names.forEach(x=>{
+      const archiveName='Asistencia-Backup-Archivo-'+x.year+'-'+month;
+      if(!folder.getFilesByName(archiveName).hasNext())x.file.makeCopy(archiveName,folder);
+    });
+    const cutoff=new Date(now.getTime()-365*864e5),backups=folder.getFiles();
+    while(backups.hasNext()){
+      const f=backups.next();if(/^Asistencia-Backup-/.test(f.getName())&&f.getDateCreated()<cutoff)f.setTrashed(true);
+    }
+    const stamp=Utilities.formatDate(now,tz_(),'dd/MM/yyyy HH:mm:ss');
+    PropertiesService.getScriptProperties().setProperties({BACKUP_AT:stamp,BACKUP_STATUS:'OK'});
+    actualizarMonitoreo_('OK','Respaldo diario '+date+' completado.');
+    return {ok:true,fecha:stamp};
+  }catch(err){
+    PropertiesService.getScriptProperties().setProperty('BACKUP_STATUS','ERROR');
+    actualizarMonitoreo_('ERROR',String(err&&err.message||err));
+    console.error(err);throw err;
+  }finally{lock.releaseLock();}
+}
+function instalarRespaldoDiario(){
+  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='respaldoDiario').forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('respaldoDiario').timeBased().everyDays(1).atHour(2).create();
+  Logger.log('Respaldo diario instalado para las 2:00 a.m. (zona horaria del proyecto).');
 }

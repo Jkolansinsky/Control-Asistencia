@@ -16,12 +16,33 @@
 <label>o subir una foto (no se guarda): <input id="fil" type="file" accept="image/*"></label>
 <label><input type="checkbox" id="cons" style="min-height:auto"> El empleado firmó el consentimiento expreso por escrito (<a href="aviso.html" target="_blank">ver formato</a>)</label>
 <button id="sav" class="pri">Guardar empleado</button><p id="am" role="status"></p></div>
+<div class="card"><h3>Horario semanal por empleado</h3>
+<p>Configura cada día laborable, comida y tolerancia. Marca si el empleado no puede dejar el centro durante la comida.</p>
+<div class="row"><input id="hid" placeholder="ID del empleado"><button id="hl">Cargar horario</button></div>
+<div style="display:grid;grid-template-columns:100px repeat(6,minmax(90px,1fr));gap:6px;overflow-x:auto;font-size:.78rem;color:var(--mu)"><span>Día</span><span>Entrada</span><span>Sale a comer</span><span>Regresa</span><span>Salida</span><span>Tol. (min)</span><span>Comida cuenta</span></div>
+<div id="shiftRows" style="display:grid;gap:8px"></div>
+<button id="hs" class="pri">Guardar horario</button><p id="hm" role="status"></p></div>
 <div class="card"><h3>Migrar fotos antiguas</h3><p>Convierte las fotos de la hoja BD en descriptores y borra la foto de la celda.</p>
 <button id="mig">Convertir fotos de la hoja BD</button><pre id="log"></pre></div></div>
 <script type="module">
 import {call,login,sync,loadFace,describe,dist} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let adm=null,ds=null,data=null;
+const dayNames=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+function buildShiftRows(){
+  const box=$('shiftRows');box.innerHTML='';
+  dayNames.forEach((name,i)=>{
+    const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:100px repeat(6,minmax(90px,1fr));gap:6px;align-items:center;overflow-x:auto';
+    const day=document.createElement('label'),on=document.createElement('input');on.type='checkbox';on.id='sh-on-'+(i+1);on.style.minHeight='auto';day.append(on,document.createTextNode(' '+name));row.append(day);
+    [['Entrada','start'],['Sale a comer','mealOut'],['Regresa','mealIn'],['Salida','end']].forEach(([label,key])=>{
+      const el=document.createElement('input');el.type='time';el.id='sh-'+key+'-'+(i+1);el.setAttribute('aria-label',name+' '+label);row.append(el);
+    });
+    const tol=document.createElement('input');tol.type='number';tol.min='0';tol.max='240';tol.value='15';tol.id='sh-tol-'+(i+1);tol.setAttribute('aria-label',name+' tolerancia en minutos');row.append(tol);
+    const count=document.createElement('input');count.type='checkbox';count.id='sh-food-count-'+(i+1);count.style.minHeight='auto';count.setAttribute('aria-label',name+' comida cuenta como jornada');row.append(count);
+    box.append(row);
+  });
+}
+buildShiftRows();
 $('go').onclick=async()=>{
   const lic=localStorage.getItem('ac_lic');if(!lic){$('lm').textContent='Primero activa este dispositivo en index.html';return;}
   $('lm').textContent='Validando…';await login(lic);
@@ -39,6 +60,29 @@ function revisar(){
   const o=((data&&data.empleados)||[]).find(e=>e.id!==id&&JSON.parse(e.d).some(x=>ds.some(y=>dist(x,y)<0.45)));
   $('am').textContent=o?'⚠️ Este rostro se parece a '+o.nombre+' ('+o.id+'). Verifica antes de guardar.':'✅ Rostro capturado';
 }
+function showSchedule(horarios){
+  horarios.forEach(h=>{
+    const i=h.dia;
+    $('sh-on-'+i).checked=!!h.activo;$('sh-start-'+i).value=h.entrada||'';
+    $('sh-mealOut-'+i).value=h.salidaComida||'';$('sh-mealIn-'+i).value=h.entradaComida||'';
+    $('sh-end-'+i).value=h.salida||'';$('sh-tol-'+i).value=h.tolerancia==null?15:h.tolerancia;$('sh-food-count-'+i).checked=!!h.comidaCuenta;
+  });
+}
+$('hl').onclick=async()=>{
+  const id=$('hid').value.trim().toUpperCase();if(!id){$('hm').textContent='Captura el ID del empleado';return;}
+  $('hm').textContent='Cargando…';const r=await call('leerHorario',{adminToken:adm,id});
+  if(!r.ok){$('hm').textContent='❌ '+r.msg;return;}
+  showSchedule(r.horarios);$('hm').textContent='Horario cargado';
+};
+$('hs').onclick=async()=>{
+  const id=$('hid').value.trim().toUpperCase();if(!id){$('hm').textContent='Captura el ID del empleado';return;}
+  const horarios=dayNames.map((_,i)=>({dia:i+1,activo:$('sh-on-'+(i+1)).checked,entrada:$('sh-start-'+(i+1)).value,
+    salidaComida:$('sh-mealOut-'+(i+1)).value,entradaComida:$('sh-mealIn-'+(i+1)).value,
+    salida:$('sh-end-'+(i+1)).value,tolerancia:$('sh-tol-'+(i+1)).value,comidaCuenta:$('sh-food-count-'+(i+1)).checked}));
+  $('hs').disabled=true;$('hm').textContent='Guardando…';
+  const r=await call('guardarHorario',{adminToken:adm,id,horarios});$('hs').disabled=false;
+  $('hm').textContent=r.ok?'✅ Horario guardado ('+r.dias+' días)'+(r.advertencias&&r.advertencias.length?' · ⚠️ '+r.advertencias.join(' '):''):'❌ '+r.msg;
+};
 $('cap').onclick=async()=>{
   ds=null;const t=[];$('am').textContent='Mira de frente y mueve un poco la cabeza…';
   for(let i=0;i<3;i++){

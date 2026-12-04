@@ -1,5 +1,5 @@
 // Sube V cuando cambien index.html / core.js / styles.css. PERM guarda la librería y los modelos (pesados) y NO se borra al actualizar.
-const V='ac-v11-7',PERM='ac-assets-1';
+const V='ac-v11-8',PERM='ac-assets-1';
 const SHELL=['./','index.html','admin.html','reporte.html','aviso.html','styles.css','core.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 const HEAVY=['face-api.js'].concat(['tiny_face_detector_model','face_landmark_68_model','face_recognition_model'].flatMap(m=>['models/'+m+'-weights_manifest.json','models/'+m+'.bin']));
 self.addEventListener('install',e=>{e.waitUntil((async()=>{

@@ -30,9 +30,9 @@ export async function call(action,data={}){
 }
 export async function sync(){const c=await kv.get('data');const r=await call('bootstrap',{version:c&&c.version});if(r.ok&&!r.unchanged){await kv.set('data',r);return r;}return c;}
 // ---- Cola offline: se guarda ANTES de enviar; el opId evita duplicados ----
-const DEF=['YA_REGISTRADO','NO_EMP','BAJA','BAD','GPS'];
-export async function enviar(op){await queue.add(op);const r=await call('registrar',op);if(r.ok||DEF.includes(r.code))await queue.del(op.opId);return r;}
-export async function vaciarCola(){for(const op of await queue.all()){const r=await call('registrar',{...op,origen:'diferido'});if(r.ok||DEF.includes(r.code))await queue.del(op.opId);else if(r.code==='NET')break;}}
+const DEF=['NO_EMP','BAJA','BAD','GPS'];
+export async function enviar(op){await queue.add(op);const r=await call('registrar',op);if(r.ok||r.code==='YA_REGISTRADO'||DEF.includes(r.code)&&op.origen!=='diferido')await queue.del(op.opId);return r;}
+export async function vaciarCola(){for(const op of await queue.all()){const r=await call('registrar',{...op,origen:'diferido'});if(r.ok||r.code==='YA_REGISTRADO')await queue.del(op.opId);else if(r.code==='NET')break;}}
 export const pendientes=async()=>(await queue.all()).length;
 // ---- Rostro (solo descriptores numéricos, nunca fotos) ----
 export const loadFace=()=>Promise.all([faceapi.nets.tinyFaceDetector,faceapi.nets.faceLandmark68Net,faceapi.nets.faceRecognitionNet].map(n=>n.loadFromUri(CFG.MODELS)));

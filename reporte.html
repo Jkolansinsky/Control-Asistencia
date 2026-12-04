@@ -15,7 +15,22 @@
 <label id="mw" hidden>Mostrar <select id="modo"><option>Personal asignado a la sucursal</option><option>Registros hechos en la sucursal</option></select></label>
 <button id="pdf" class="pri">Generar PDF</button><p id="st" role="status"></p>
 <div id="res" class="row" hidden><a id="ver" class="chip" target="_blank">📄 Abrir PDF</a><a id="dl" class="chip">⬇️ Descargar</a><button id="sh" hidden>📤 Compartir</button></div>
+<button id="openReviews">Incidencias, correcciones y horas extra</button>
 <button id="out">Salir</button></div></section>
+<section id="rv" class="screen" hidden><div class="card" style="width:min(100%,760px)">
+<h2>Incidencias y autorizaciones</h2><p id="rvwho" style="color:var(--mu)"></p>
+<button id="reloadRv">Actualizar pendientes</button><p id="monitorStats" role="status"></p><p id="rvst" role="status"></p><div id="rvlist" style="display:grid;gap:10px"></div>
+<h3>Solicitar corrección de marca</h3>
+<p>La corrección queda pendiente; no modifica ni elimina la marca original hasta que un administrador o gerente la apruebe.</p>
+<label>Acción <select id="ca"><option value="AGREGAR">Agregar marca omitida</option><option value="REEMPLAZAR">Reemplazar marca existente</option><option value="ANULAR">Anular marca existente</option></select></label>
+<input id="cid" placeholder="ID del empleado">
+<label>Fecha de la marca <input id="cdate" type="date"></label>
+<div class="row"><label>Hora <input id="ctime" type="time"></label><label>Tipo <select id="ctype"><option>Hora Entrada</option><option>Salida Comida</option><option>Entrada Comida</option><option>Hora Salida</option></select></label></div>
+<input id="cop" placeholder="ID de operación original (para reemplazar/anular)">
+<label>Fecha original de la marca <input id="cdateOrig" type="date"></label>
+<label>Motivo <input id="creason" placeholder="Explica el motivo de la corrección"></label>
+<button id="sendCorrection" class="pri">Enviar solicitud</button><p id="cmsg" role="status"></p>
+<button id="backReport">Volver a reportes</button></div></section>
 <script type="module">
 import {CFG} from './core.js';
 const $=i=>document.getElementById(i);let tok=sessionStorage.getItem('rep_tok'),info=JSON.parse(sessionStorage.getItem('rep_info')||'null');
@@ -33,8 +48,16 @@ function rango(q){
   return prim?[new Date(y,m,1),new Date(y,m,15)]:[new Date(y,m,16),new Date(y,m+1,0)];
 }
 document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const [a,z]=rango(b.dataset.q);$('ini').value=iso(a);$('fin').value=iso(z);});
+function correctionFields(){
+  const action=$('ca').value;
+  $('cdate').parentElement.hidden=action==='ANULAR';
+  $('ctime').parentElement.hidden=action==='ANULAR';
+  $('ctype').parentElement.hidden=action==='ANULAR';
+  $('cop').hidden=action==='AGREGAR';
+  $('cdateOrig').parentElement.hidden=action==='AGREGAR';
+}
 function show(){
-  $('lg').hidden=!!tok;$('fm').hidden=!tok;if(!tok)return;
+  $('lg').hidden=!!tok;$('fm').hidden=!tok;$('rv').hidden=true;if(!tok)return;
   $('who').textContent=info.usuario+(info.rol==='gerente'?' · '+info.sucursales[0]:' · Administrador');
   $('suc').innerHTML='';info.sucursales.forEach(s=>$('suc').add(new Option(s,s)));$('suc').disabled=info.rol!=='admin';$('mw').hidden=info.rol!=='admin';
   if(!$('ini').value){const [a,z]=rango('s0');$('ini').value=iso(a);$('fin').value=iso(z);}
@@ -45,6 +68,9 @@ $('go').onclick=async()=>{
   tok=r.token;info=r;sessionStorage.setItem('rep_tok',tok);sessionStorage.setItem('rep_info',JSON.stringify(r));$('p').value='';show();
 };
 $('out').onclick=()=>{sessionStorage.clear();tok=null;location.reload();};
+$('backReport').onclick=()=>{$('rv').hidden=true;$('fm').hidden=false;};
+$('openReviews').onclick=showReview;
+$('ca').onchange=correctionFields;correctionFields();
 $('pdf').onclick=async()=>{
   $('pdf').disabled=true;$('res').hidden=true;$('st').textContent='⏳ Generando PDF… puede tardar hasta 1 minuto. No cierres esta pantalla.';
   const r=await api('reportePdf',{ini:$('ini').value,fin:$('fin').value,sucursal:$('suc').value,modo:$('modo').value});
@@ -53,6 +79,49 @@ $('pdf').onclick=async()=>{
   const f=new File([Uint8Array.from(atob(r.pdf),c=>c.charCodeAt(0))],r.nombre,{type:'application/pdf'}),u=URL.createObjectURL(f);
   $('ver').href=u;$('dl').href=u;$('dl').download=r.nombre;$('res').hidden=false;$('st').textContent='✅ Listo: '+r.nombre;
   $('sh').hidden=!(navigator.canShare&&navigator.canShare({files:[f]}));$('sh').onclick=()=>navigator.share({files:[f],title:r.nombre}).catch(()=>{});
+};
+function showReview(){
+  const rv=$('rvlist');rv.innerHTML='';
+  $('rvwho').textContent=info.usuario+(info.rol==='gerente'?' · '+info.sucursales[0]:' · Todas las sucursales');
+  $('fm').hidden=true;$('rv').hidden=false;loadReviews();
+}
+async function loadReviews(){
+  $('rvst').textContent='Cargando…';
+  const m=await api('estadoSistema',{});
+  if(m.ok)$('monitorStats').textContent='Pendientes: '+m.pendientes+' · Último respaldo: '+m.ultimoRespaldo+' ('+m.estadoRespaldo+') · Última marca: '+m.ultimaMarca;
+  const r=await api('revisionesList',{});
+  if(!r.ok){$('rvst').textContent='❌ '+r.msg;return;}
+  const list=$('rvlist');list.innerHTML='';
+  if(!r.revisiones.length){$('rvst').textContent='Sin revisiones pendientes';return;}
+  $('rvst').textContent=r.revisiones.length+' pendientes';
+  r.revisiones.forEach(x=>{
+    const card=document.createElement('article');card.className='card';card.style.width='100%';
+    const title=document.createElement('strong');title.textContent=x.tipo+' · '+x.empleado+' · '+x.sucursal;
+    const detail=document.createElement('p');detail.textContent=[x.fecha,x.hora,x.marca,x.motivo].filter(Boolean).join(' · ');
+    card.append(title,detail);
+    if(x.tipo==='EXTRA'){
+      const mins=document.createElement('input');mins.type='number';mins.min='1';mins.max=String(x.datos.minutosCandidatos||0);mins.value=String(x.datos.minutosCandidatos||0);mins.setAttribute('aria-label','Minutos de tiempo extra a autorizar');card.append(mins);
+      card.append(actionButton('Aprobar minutos',async()=>decide(x,'APROBAR',mins.value)),actionButton('Rechazar',async()=>decide(x,'RECHAZAR')));
+    }else if(x.tipo==='INCIDENCIA'||x.tipo==='SECUENCIA'){
+      card.append(actionButton('Marcar revisada',async()=>decide(x,'REVISADO')));
+    }else card.append(actionButton('Aprobar',async()=>decide(x,'APROBAR')),actionButton('Rechazar',async()=>decide(x,'RECHAZAR')));
+    list.append(card);
+  });
+}
+function actionButton(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;return b;}
+async function decide(x,decision,minutosAprobados){
+  const r=await api('revisionesDecidir',{id:x.id,decision,minutosAprobados});
+  if(!r.ok){$('rvst').textContent='❌ '+r.msg;return;}
+  $('rvst').textContent='✅ Revisión '+r.estado.toLowerCase();loadReviews();
+}
+$('reloadRv').onclick=loadReviews;
+$('sendCorrection').onclick=async()=>{
+  const b=$('sendCorrection');b.disabled=true;$('cmsg').textContent='Enviando…';
+  const accion=$('ca').value,fecha=accion==='ANULAR'?$('cdateOrig').value:$('cdate').value;
+  const r=await api('solicitarCorreccion',{accion,id:$('cid').value.trim(),fecha,hora:$('ctime').value,
+    marca:$('ctype').value,opId:$('cop').value.trim(),fechaOriginal:$('cdateOrig').value,motivo:$('creason').value.trim()});
+  b.disabled=false;$('cmsg').textContent=r.ok?'✅ Solicitud pendiente de aprobación':'❌ '+r.msg;
+  if(r.ok){$('cop').value='';$('creason').value='';loadReviews();}
 };
 show();
 </script></body></html>
