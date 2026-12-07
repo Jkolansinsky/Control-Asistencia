@@ -36,6 +36,9 @@ function doPost(e){
       case 'leerHorario': case 'guardarHorario': {
         const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
         res=a==='leerHorario'?leerHorario_(r):guardarHorario_(r,ad.u); break; }
+      case 'estadoImportacionHorarios': {
+        const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
+        res=estadoImportacionHorarios_(r); break; }
       default: throw new ApiError('BAD','Acción no válida');
     }
     return out_(Object.assign({ok:true},res));
@@ -158,6 +161,8 @@ function advertenciasHorario_(rows){
   return avisos;
 }
 function horarioDia_(id,fecha){
+  const mensual=horarioMensualDia_(id,fecha);
+  if(mensual.activo)return mensual.horario;
   const d=+Utilities.formatDate(fecha,tz_(),'u'), sh=hojaTurnos_(), last=sh.getLastRow();
   if(last<2) return null;
   const row=sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues().find(x=>String(x[0]).trim().toUpperCase()===id&&+x[1]===d);

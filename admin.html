@@ -22,6 +22,9 @@
 <div style="display:grid;grid-template-columns:100px repeat(6,minmax(90px,1fr));gap:6px;overflow-x:auto;font-size:.78rem;color:var(--mu)"><span>Día</span><span>Entrada</span><span>Sale a comer</span><span>Regresa</span><span>Salida</span><span>Tol. (min)</span><span>Comida cuenta</span></div>
 <div id="shiftRows" style="display:grid;gap:8px"></div>
 <button id="hs" class="pri">Guardar horario</button><p id="hm" role="status"></p></div>
+<div class="card"><h3>Horarios mensuales</h3>
+<p>La carpeta “Horarios Impresto” se revisa automáticamente cada hora. Se activa un mes cuando están los cuatro archivos nombrados con tipo y periodo.</p>
+<button id="hmi">Actualizar estado</button><pre id="hms" role="status"></pre></div>
 <div class="card"><h3>Migrar fotos antiguas</h3><p>Convierte las fotos de la hoja BD en descriptores y borra la foto de la celda.</p>
 <button id="mig">Convertir fotos de la hoja BD</button><pre id="log"></pre></div></div>
 <script type="module">
@@ -53,8 +56,20 @@ $('go').onclick=async()=>{
 async function init(){
   $('am').textContent='Cargando modelos…';await loadFace();data=await sync();
   ((data&&data.sucursales)||[]).forEach(s=>$('suc').add(new Option(s.nombre,s.nombre)));
+  refreshScheduleImports();
   try{$('v').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('am').textContent='Listo';}catch{$('am').textContent='⚠️ Permite la cámara o sube una foto';}
 }
+async function refreshScheduleImports(){
+  $('hms').textContent='Consultando…';
+  const r=await call('estadoImportacionHorarios',{adminToken:adm});
+  if(!r.ok){$('hms').textContent='❌ '+r.msg;return;}
+  const rows=r.importaciones||[];
+  $('hms').textContent='Carpeta: '+r.carpeta+'\nÚltimo escaneo: '+r.escaneo+
+    (r.errorEscaneo?'\nError del escaneo: '+r.errorEscaneo:'')+'\n'+(rows.length?rows.map(x=>
+    x.periodo+' · '+x.estado+(x.activa?' (horario activo)':'')+' · '+x.detalle
+  ).join('\n'):'Aún no hay importaciones. Sube los cuatro archivos del mismo mes.');
+}
+$('hmi').onclick=refreshScheduleImports;
 function revisar(){
   const id=$('id').value.trim().toUpperCase();
   const o=((data&&data.empleados)||[]).find(e=>e.id!==id&&JSON.parse(e.d).some(x=>ds.some(y=>dist(x,y)<0.45)));
