@@ -3,7 +3,7 @@
 ## Apps Script
 
 1. Copia `Code.gs`, `Horarios.gs`, `Reporte.gs` y `Archivo.gs` al proyecto Apps Script.
-2. Ejecuta `configuracionInicial()` una vez. Además de preparar las hojas existentes, crea `Turnos`, `Revisiones` y `Auditoria`.
+2. En una instalación nueva, ejecuta `configuracionInicial()` una vez. Además de preparar las hojas existentes, crea `Turnos`, `Horario semanal`, `Revisiones` y `Auditoria`. Si la aplicación ya estaba configurada, ejecuta `prepararHorarioSemanal()` una vez para agregar la pestaña sin repetir la inicialización.
 3. Ejecuta `instalarArchivoMensual()` y `instalarRespaldoDiario()` una vez desde el editor y autoriza los permisos solicitados.
 4. Crea una carpeta única llamada `Horarios Impresto` en el Drive de la cuenta que ejecuta Apps Script. Ejecuta `instalarImportadorHorarios()` una vez y autoriza Google Drive y las solicitudes externas.
 5. Ejecuta `respaldoDiario()` manualmente una vez y verifica la carpeta de Drive y la hoja `Monitoreo`.
@@ -16,8 +16,14 @@ El respaldo diario se guarda en la carpeta `Respaldos_Control_Asistencia` junto 
 1. En `core.js`, configura `CFG.API` con la URL `/exec` de la implementación.
 2. Publica todo el contenido de esta carpeta en GitHub Pages, incluidas `face-api.js` y `models/`.
 3. Activa cada dispositivo con internet y espera a que se descarguen los recursos antes de probar sin conexión.
-4. Desde `admin.html`, configura el horario semanal de cada empleado. El formulario rápido permite asignar entrada, salida y duración de comida (30 minutos o más) a varios días sin fijar horas de comida; usa la edición detallada si cada día tiene horas distintas o necesitas registrar las horas exactas de comida. La tolerancia se expresa en minutos.
+4. Configura los horarios desde la pestaña `Horario semanal` de la hoja de cálculo; el formulario web de Administración ya no incluye esa opción.
 5. Desde `reporte.html`, administradores y gerentes pueden revisar marcas offline, incidencias, autorizaciones de tiempo extra y solicitudes de corrección. Gerentes quedan limitados a su sucursal.
+
+## Configuración de horario semanal
+
+En una instalación ya existente, ejecuta `prepararHorarioSemanal()` una vez desde el editor de Apps Script para crear la pestaña `Horario semanal` y agregar una fila por empleado existente. Los empleados nuevos se agregan a esa pestaña al guardarlos desde Administración.
+
+En cada fila, activa `ACTIVAR HORARIO`, marca los días laborables y captura entrada y salida. Esas horas y los minutos de comida se comparten entre todos los días marcados; la comida es opcional, pero si se indica debe ser de al menos 30 minutos. La tolerancia vacía equivale a 15 minutos. Si la comida cuenta como jornada, marca `COMIDA_CUENTA`. Los errores de configuración aparecen como una nota en la celda del ID. Los horarios de `HorariosMensuales` tienen prioridad durante su mes activo; al desactivar `ACTIVAR HORARIO`, se conserva como alternativa el horario anterior de `Turnos`.
 
 ## Importación de horarios mensuales
 
