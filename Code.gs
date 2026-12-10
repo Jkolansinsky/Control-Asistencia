@@ -6,7 +6,7 @@ const CFG={
   HORARIOS:['Hora Entrada','Salida Comida','Entrada Comida','Hora Salida'],
   RADIO_M:200, ACC_MAX:150, BLOQUEAR_FUERA:false, RECIENTES:1500, TOKEN_H:24, TURNO_H:16 // TURNO_H: horas máximas que dura un turno abierto (tus turnos son de 8 a 12 h)
 };
-const TURNOS_HEADERS=['ID','DIA','ENTRADA','SALIDA_COMIDA','ENTRADA_COMIDA','SALIDA','TOLERANCIA_MIN','ACTUALIZADO','ACTUALIZADO_POR','COMIDA_CUENTA'];
+const TURNOS_HEADERS=['ID','DIA','ENTRADA','SALIDA_COMIDA','ENTRADA_COMIDA','SALIDA','TOLERANCIA_MIN','ACTUALIZADO','ACTUALIZADO_POR','COMIDA_CUENTA','COMIDA_MINUTOS'];
 const REV_HEADERS=['ID_REVISION','TIPO','CREADO','EMPLEADO_ID','SUCURSAL','FECHA','HORA','MARCA','ESTADO','MOTIVO','OP_ID','DATOS_JSON','SOLICITADO_POR','REVISADO_POR','REVISADO','NOTA_REVISION'];
 class ApiError extends Error{constructor(c,m,x){super(m);this.code=c;this.extra=x||{};}}
 const ss_=()=>SpreadsheetApp.openById(CFG.CLIENT_SS), tz_=()=>Session.getScriptTimeZone();
@@ -110,7 +110,7 @@ function leerHorario_(r){
   if(last>=2) sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues().forEach(x=>{
     if(String(x[0]).trim().toUpperCase()!==id) return;
     const d=+x[1]; if(d<1||d>7) return;
-    out[d-1]={dia:d,activo:true,entrada:horaTxt_(x[2]),salidaComida:horaTxt_(x[3]),entradaComida:horaTxt_(x[4]),salida:horaTxt_(x[5]),tolerancia:+x[6]||0,comidaCuenta:x[9]===true};
+    out[d-1]={dia:d,activo:true,entrada:horaTxt_(x[2]),salidaComida:horaTxt_(x[3]),entradaComida:horaTxt_(x[4]),salida:horaTxt_(x[5]),tolerancia:+x[6]||0,comidaCuenta:x[9]===true,breakMinutes:x[10]||''};
   });
   return {id,horarios:out};
 }
@@ -122,16 +122,20 @@ function guardarHorario_(r,usuario){
   hs.forEach((h,i)=>{
     if(!h.activo) return;
     const en=hm(h.entrada), sa=hm(h.salida), so=hm(h.salidaComida), ei=hm(h.entradaComida), tol=Number(h.tolerancia);
+    const breakMinutes=h.breakMinutes==null||h.breakMinutes===''?null:Number(h.breakMinutes);
     if(en==null||sa==null||!Number.isInteger(tol)||tol<0||tol>240) throw new ApiError('BAD','Revisa entrada, salida y tolerancia (0-240 min) del día '+(i+1)+'.');
+    if(breakMinutes!=null&&(!Number.isInteger(breakMinutes)||breakMinutes<30)) throw new ApiError('BAD','La comida debe ser de al menos 30 minutos el día '+(i+1)+'.');
     if(en===sa) throw new ApiError('BAD','La entrada y salida no pueden ser iguales.');
-    if((h.salidaComida||h.entradaComida)&&(so==null||ei==null||so===ei)) throw new ApiError('BAD','Captura ambas horas de comida del día '+(i+1)+'.');
     const end=sa<=en?sa+1440:sa;
+    if(breakMinutes!=null&&(h.salidaComida||h.entradaComida)) throw new ApiError('BAD','Captura la duración de comida o las horas exactas, no ambas, el día '+(i+1)+'.');
+    if(breakMinutes!=null&&breakMinutes>=end-en) throw new ApiError('BAD','La comida debe durar menos que el turno del día '+(i+1)+'.');
+    if((h.salidaComida||h.entradaComida)&&(so==null||ei==null||so===ei)) throw new ApiError('BAD','Captura ambas horas de comida del día '+(i+1)+'.');
     if(so!=null){
       let a=so<=en?so+1440:so, b=ei<=en?ei+1440:ei;
       if(b<=a) b+=1440;
       if(a<=en||b>=end) throw new ApiError('BAD','El descanso debe quedar dentro del turno del día '+(i+1)+'.');
     }
-    rows.push([id,i+1,h.entrada,h.salidaComida||'',h.entradaComida||'',h.salida,tol,new Date(),usuario,h.comidaCuenta===true]);
+    rows.push([id,i+1,h.entrada,h.salidaComida||'',h.entradaComida||'',h.salida,tol,new Date(),usuario,h.comidaCuenta===true,breakMinutes||'']);
   });
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
@@ -152,6 +156,7 @@ function advertenciasHorario_(rows){
     const end=end0<=start?end0+1440:end0,elapsed=end-start;
     let breakMinutes=0,bs=minutosHora_(r[3]),be=minutosHora_(r[4]);
     if(bs!=null&&be!=null){if(bs<=start)bs+=1440;if(be<=start)be+=1440;if(be<=bs)be+=1440;breakMinutes=be-bs;}
+    else breakMinutes=Number(r[10])||0;
     const work=elapsed-(r[9]===true?0:breakMinutes);total.minutos+=work;
     let night=0;for(let m=start;m<end;m++){const t=m%1440;if(t>=1200||t<360)night++;}
     const dailyLimit=night>=210?420:night?450:480;
@@ -166,7 +171,7 @@ function horarioDia_(id,fecha){
   const d=+Utilities.formatDate(fecha,tz_(),'u'), sh=hojaTurnos_(), last=sh.getLastRow();
   if(last<2) return null;
   const row=sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues().find(x=>String(x[0]).trim().toUpperCase()===id&&+x[1]===d);
-  return row?{entrada:horaTxt_(row[2]),salidaComida:horaTxt_(row[3]),entradaComida:horaTxt_(row[4]),salida:horaTxt_(row[5]),tolerancia:+row[6]||0,comidaCuenta:row[9]===true}:null;
+  return row?{entrada:horaTxt_(row[2]),salidaComida:horaTxt_(row[3]),entradaComida:horaTxt_(row[4]),salida:horaTxt_(row[5]),tolerancia:+row[6]||0,comidaCuenta:row[9]===true,breakMinutes:row[10]||''}:null;
 }
 function hojaRevisiones_(){
   const ss=ss_();let sh=ss.getSheetByName('Revisiones');

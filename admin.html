@@ -17,11 +17,21 @@
 <label><input type="checkbox" id="cons" style="min-height:auto"> El empleado firmó el consentimiento expreso por escrito (<a href="aviso.html" target="_blank">ver formato</a>)</label>
 <button id="sav" class="pri">Guardar empleado</button><p id="am" role="status"></p></div>
 <div class="card"><h3>Horario semanal por empleado</h3>
-<p>Configura cada día laborable, comida y tolerancia. Marca si el empleado no puede dejar el centro durante la comida.</p>
+<p>Configura la misma jornada para varios días sin tener que capturar una hora exacta para la comida.</p>
 <div class="row"><input id="hid" placeholder="ID del empleado"><button id="hl">Cargar horario</button></div>
-<div style="display:grid;grid-template-columns:100px repeat(6,minmax(90px,1fr));gap:6px;overflow-x:auto;font-size:.78rem;color:var(--mu)"><span>Día</span><span>Entrada</span><span>Sale a comer</span><span>Regresa</span><span>Salida</span><span>Tol. (min)</span><span>Comida cuenta</span></div>
+<fieldset style="border:1px solid var(--bd);border-radius:12px;padding:12px;display:grid;gap:10px">
+<legend>Horario rápido</legend>
+<div id="quickDays" style="display:flex;gap:10px;flex-wrap:wrap"></div>
+<div class="row"><label>Entrada <input id="quickStart" type="time"></label><label>Salida <input id="quickEnd" type="time"></label></div>
+<div class="row"><label>Comida (minutos) <input id="quickBreak" type="number" min="30" step="1" value="30"></label><label>Tolerancia (minutos) <input id="quickTolerance" type="number" min="0" max="240" value="15"></label></div>
+<label><input type="checkbox" id="quickFoodCount" style="min-height:auto"> La comida cuenta como jornada</label>
+<button id="quickSave" class="pri">Guardar horario semanal</button>
+</fieldset>
+<details><summary>Edición detallada (horarios diferentes por día o comida a horas fijas)</summary>
+<p>En esta opción puedes establecer a qué hora sale y regresa de comer. La duración de comida también se puede indicar sin fijar esas horas.</p>
+<div style="display:grid;grid-template-columns:100px repeat(7,minmax(90px,1fr));gap:6px;overflow-x:auto;font-size:.78rem;color:var(--mu)"><span>Día</span><span>Entrada</span><span>Sale a comer</span><span>Regresa</span><span>Salida</span><span>Comida (min)</span><span>Tol. (min)</span><span>Comida cuenta</span></div>
 <div id="shiftRows" style="display:grid;gap:8px"></div>
-<button id="hs" class="pri">Guardar horario</button><p id="hm" role="status"></p></div>
+<button id="hs" class="pri">Guardar horario detallado</button></details><p id="hm" role="status"></p></div>
 <div class="card"><h3>Horarios mensuales</h3>
 <p>La carpeta “Horarios Impresto” se revisa automáticamente cada hora. Se activa un mes cuando están los cuatro archivos nombrados con tipo y periodo.</p>
 <button id="hmi">Actualizar estado</button><pre id="hms" role="status"></pre></div>
@@ -32,19 +42,28 @@ import {call,login,sync,loadFace,describe,dist} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let adm=null,ds=null,data=null;
 const dayNames=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+function buildQuickDays(){
+  const box=$('quickDays');
+  dayNames.forEach((name,i)=>{
+    const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.id='quick-day-'+(i+1);check.checked=i<5;check.style.minHeight='auto';
+    label.append(check,document.createTextNode(' '+name));box.append(label);
+  });
+}
 function buildShiftRows(){
   const box=$('shiftRows');box.innerHTML='';
   dayNames.forEach((name,i)=>{
-    const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:100px repeat(6,minmax(90px,1fr));gap:6px;align-items:center;overflow-x:auto';
+    const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:100px repeat(7,minmax(90px,1fr));gap:6px;align-items:center;overflow-x:auto';
     const day=document.createElement('label'),on=document.createElement('input');on.type='checkbox';on.id='sh-on-'+(i+1);on.style.minHeight='auto';day.append(on,document.createTextNode(' '+name));row.append(day);
     [['Entrada','start'],['Sale a comer','mealOut'],['Regresa','mealIn'],['Salida','end']].forEach(([label,key])=>{
       const el=document.createElement('input');el.type='time';el.id='sh-'+key+'-'+(i+1);el.setAttribute('aria-label',name+' '+label);row.append(el);
     });
+    const mealMinutes=document.createElement('input');mealMinutes.type='number';mealMinutes.min='30';mealMinutes.id='sh-break-'+(i+1);mealMinutes.setAttribute('aria-label',name+' minutos de comida');row.append(mealMinutes);
     const tol=document.createElement('input');tol.type='number';tol.min='0';tol.max='240';tol.value='15';tol.id='sh-tol-'+(i+1);tol.setAttribute('aria-label',name+' tolerancia en minutos');row.append(tol);
     const count=document.createElement('input');count.type='checkbox';count.id='sh-food-count-'+(i+1);count.style.minHeight='auto';count.setAttribute('aria-label',name+' comida cuenta como jornada');row.append(count);
     box.append(row);
   });
 }
+buildQuickDays();
 buildShiftRows();
 $('go').onclick=async()=>{
   const lic=localStorage.getItem('ac_lic');if(!lic){$('lm').textContent='Primero activa este dispositivo en index.html';return;}
@@ -80,23 +99,59 @@ function showSchedule(horarios){
     const i=h.dia;
     $('sh-on-'+i).checked=!!h.activo;$('sh-start-'+i).value=h.entrada||'';
     $('sh-mealOut-'+i).value=h.salidaComida||'';$('sh-mealIn-'+i).value=h.entradaComida||'';
-    $('sh-end-'+i).value=h.salida||'';$('sh-tol-'+i).value=h.tolerancia==null?15:h.tolerancia;$('sh-food-count-'+i).checked=!!h.comidaCuenta;
+    $('sh-end-'+i).value=h.salida||'';$('sh-break-'+i).value=h.breakMinutes||'';$('sh-tol-'+i).value=h.tolerancia==null?15:h.tolerancia;$('sh-food-count-'+i).checked=!!h.comidaCuenta;
   });
+  const active=horarios.filter(h=>h.activo);
+  const same=key=>active.length&&active.every(h=>h[key]===active[0][key]);
+  const simple=active.length&&active.every(h=>!h.salidaComida&&!h.entradaComida)&&same('entrada')&&same('salida')&&same('breakMinutes')&&same('tolerancia')&&same('comidaCuenta');
+  dayNames.forEach((_,i)=>$('quick-day-'+(i+1)).checked=!!horarios[i].activo);
+  $('quickStart').value=simple?active[0].entrada:'';
+  $('quickEnd').value=simple?active[0].salida:'';
+  $('quickBreak').value=simple?(active[0].breakMinutes||''):30;
+  $('quickTolerance').value=simple?active[0].tolerancia:15;
+  $('quickFoodCount').checked=!!(simple&&active[0].comidaCuenta);
+  if(active.length&&!simple){$('hm').textContent='Este horario tiene diferencias por día; revisa la edición detallada antes de guardarlo.';$('shiftRows').parentElement.open=true;}
+  return !!simple;
 }
 $('hl').onclick=async()=>{
   const id=$('hid').value.trim().toUpperCase();if(!id){$('hm').textContent='Captura el ID del empleado';return;}
   $('hm').textContent='Cargando…';const r=await call('leerHorario',{adminToken:adm,id});
   if(!r.ok){$('hm').textContent='❌ '+r.msg;return;}
-  showSchedule(r.horarios);$('hm').textContent='Horario cargado';
+  const simple=showSchedule(r.horarios);
+  if(!(r.horarios||[]).some(h=>h.activo))$('hm').textContent='Horario cargado; no hay días activos.';
+  else if(simple)$('hm').textContent='Horario cargado';
 };
+async function saveQuickSchedule(){
+  const id=$('hid').value.trim().toUpperCase();if(!id){$('hm').textContent='Captura el ID del empleado';return;}
+  const horarios=dayNames.map((_,i)=>({dia:i+1,activo:$('quick-day-'+(i+1)).checked,entrada:$('quickStart').value,
+    salidaComida:'',entradaComida:'',salida:$('quickEnd').value,breakMinutes:$('quickBreak').value,
+    tolerancia:$('quickTolerance').value,comidaCuenta:$('quickFoodCount').checked}));
+  if(!horarios.some(h=>h.activo)){$('hm').textContent='Selecciona al menos un día';return;}
+  const mealMinutes=Number($('quickBreak').value);
+  if(!Number.isInteger(mealMinutes)||mealMinutes<30){$('hm').textContent='La comida debe ser de al menos 30 minutos';return;}
+  $('quickSave').disabled=true;$('hm').textContent='Guardando…';
+  try{
+    const r=await call('guardarHorario',{adminToken:adm,id,horarios});
+    if(r.ok){showSchedule(horarios);$('hm').textContent='✅ Horario guardado ('+r.dias+' días)'+(r.advertencias&&r.advertencias.length?' · ⚠️ '+r.advertencias.join(' '):'');}
+    else $('hm').textContent='❌ '+r.msg;
+  }catch(error){
+    $('hm').textContent='❌ No se pudo guardar el horario: '+(error&&error.message||error);
+  }finally{$('quickSave').disabled=false;}
+}
+$('quickSave').onclick=saveQuickSchedule;
 $('hs').onclick=async()=>{
   const id=$('hid').value.trim().toUpperCase();if(!id){$('hm').textContent='Captura el ID del empleado';return;}
   const horarios=dayNames.map((_,i)=>({dia:i+1,activo:$('sh-on-'+(i+1)).checked,entrada:$('sh-start-'+(i+1)).value,
     salidaComida:$('sh-mealOut-'+(i+1)).value,entradaComida:$('sh-mealIn-'+(i+1)).value,
-    salida:$('sh-end-'+(i+1)).value,tolerancia:$('sh-tol-'+(i+1)).value,comidaCuenta:$('sh-food-count-'+(i+1)).checked}));
+    salida:$('sh-end-'+(i+1)).value,breakMinutes:$('sh-break-'+(i+1)).value,tolerancia:$('sh-tol-'+(i+1)).value,comidaCuenta:$('sh-food-count-'+(i+1)).checked}));
   $('hs').disabled=true;$('hm').textContent='Guardando…';
-  const r=await call('guardarHorario',{adminToken:adm,id,horarios});$('hs').disabled=false;
-  $('hm').textContent=r.ok?'✅ Horario guardado ('+r.dias+' días)'+(r.advertencias&&r.advertencias.length?' · ⚠️ '+r.advertencias.join(' '):''):'❌ '+r.msg;
+  try{
+    const r=await call('guardarHorario',{adminToken:adm,id,horarios});
+    if(r.ok)showSchedule(horarios);
+    $('hm').textContent=r.ok?'✅ Horario guardado ('+r.dias+' días)'+(r.advertencias&&r.advertencias.length?' · ⚠️ '+r.advertencias.join(' '):''):'❌ '+r.msg;
+  }catch(error){
+    $('hm').textContent='❌ No se pudo guardar el horario: '+(error&&error.message||error);
+  }finally{$('hs').disabled=false;}
 };
 $('cap').onclick=async()=>{
   ds=null;const t=[];$('am').textContent='Mira de frente y mueve un poco la cabeza…';

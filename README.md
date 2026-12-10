@@ -16,7 +16,7 @@ El respaldo diario se guarda en la carpeta `Respaldos_Control_Asistencia` junto 
 1. En `core.js`, configura `CFG.API` con la URL `/exec` de la implementación.
 2. Publica todo el contenido de esta carpeta en GitHub Pages, incluidas `face-api.js` y `models/`.
 3. Activa cada dispositivo con internet y espera a que se descarguen los recursos antes de probar sin conexión.
-4. Desde `admin.html`, configura el horario semanal de cada empleado. La tolerancia se expresa en minutos; las horas de comida son opcionales, pero se requieren las dos para calcular tiempo trabajado.
+4. Desde `admin.html`, configura el horario semanal de cada empleado. El formulario rápido permite asignar entrada, salida y duración de comida (30 minutos o más) a varios días sin fijar horas de comida; usa la edición detallada si cada día tiene horas distintas o necesitas registrar las horas exactas de comida. La tolerancia se expresa en minutos.
 5. Desde `reporte.html`, administradores y gerentes pueden revisar marcas offline, incidencias, autorizaciones de tiempo extra y solicitudes de corrección. Gerentes quedan limitados a su sucursal.
 
 ## Importación de horarios mensuales
