@@ -21,9 +21,9 @@ El respaldo diario se guarda en la carpeta `Respaldos_Control_Asistencia` junto 
 
 ## Configuración de horario semanal
 
-En una instalación ya existente, ejecuta `prepararHorarioSemanal()` una vez desde el editor de Apps Script para crear la pestaña `Horario semanal` y agregar una fila por empleado existente. Los empleados nuevos se agregan a esa pestaña al guardarlos desde Administración.
+En una instalación ya existente, ejecuta `prepararHorarioSemanal()` una vez desde el editor de Apps Script para crear o actualizar la pestaña `Horario semanal` y agregar una fila por empleado existente. Al actualizar, los días marcados en el formato anterior se copian a las semanas A y B para conservar el horario que ya tenían. Los empleados nuevos se agregan a esa pestaña al guardarlos desde Administración.
 
-En cada fila, activa `ACTIVAR HORARIO`, marca los días laborables y captura entrada y salida. Esas horas y los minutos de comida se comparten entre todos los días marcados; la comida es opcional, pero si se indica debe ser de al menos 30 minutos. La tolerancia vacía equivale a 15 minutos. Si la comida cuenta como jornada, marca `COMIDA_CUENTA`. Los errores de configuración aparecen como una nota en la celda del ID. Los horarios de `HorariosMensuales` tienen prioridad durante su mes activo; al desactivar `ACTIVAR HORARIO`, se conserva como alternativa el horario anterior de `Turnos`.
+En cada fila, activa `ACTIVAR HORARIO`, marca los días de las semanas A y B, y captura entrada y salida. `INICIO_SEMANA_A` debe ser el lunes en que comienza la semana A; la siguiente semana será B y luego se alternan. Así puedes marcar, por ejemplo, domingo solo en A para que descanse un domingo sí y otro no. Si alguien nunca trabaja los viernes, deja `VIERNES_A` y `VIERNES_B` sin marcar. La entrada, salida y minutos de comida se comparten entre los días seleccionados de ambas semanas; la comida es opcional, pero si se indica debe ser de al menos 30 minutos. La tolerancia vacía equivale a 15 minutos. Si la comida cuenta como jornada, marca `COMIDA_CUENTA`. Los errores de configuración aparecen como una nota en la celda del ID. Los horarios de `HorariosMensuales` tienen prioridad durante su mes activo; al desactivar `ACTIVAR HORARIO`, se conserva como alternativa el horario anterior de `Turnos`.
 
 ## Importación de horarios mensuales
 
