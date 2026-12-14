@@ -25,7 +25,7 @@
 <label>Acción <select id="ca"><option value="AGREGAR">Agregar marca omitida</option><option value="REEMPLAZAR">Reemplazar marca existente</option><option value="ANULAR">Anular marca existente</option></select></label>
 <input id="cid" placeholder="ID del empleado">
 <label>Fecha de la marca <input id="cdate" type="date"></label>
-<div class="row"><label>Hora <input id="ctime" type="time"></label><label>Tipo <select id="ctype"><option>Hora Entrada</option><option>Salida Comida</option><option>Entrada Comida</option><option>Hora Salida</option></select></label></div>
+<div class="row"><label>Hora <input id="ctime" type="time"></label><label>Tipo <select id="ctype"><option>Hora Entrada</option><option>Salida Comida</option><option>Entrada Comida</option><option>Hora Salida</option><option>Entrada Tiempo Extra</option><option>Salida Tiempo Extra</option></select></label></div>
 <input id="cop" placeholder="ID de operación original (para reemplazar/anular)">
 <label>Fecha original de la marca <input id="cdateOrig" type="date"></label>
 <label>Motivo <input id="creason" placeholder="Explica el motivo de la corrección"></label>
@@ -96,8 +96,13 @@ async function loadReviews(){
   $('rvst').textContent=r.revisiones.length+' pendientes';
   r.revisiones.forEach(x=>{
     const card=document.createElement('article');card.className='card';card.style.width='100%';
-    const title=document.createElement('strong');title.textContent=x.tipo+' · '+x.empleado+' · '+x.sucursal;
-    const detail=document.createElement('p');detail.textContent=[x.fecha,x.hora,x.marca,x.motivo].filter(Boolean).join(' · ');
+    const title=document.createElement('strong');title.textContent=(x.tipo==='JUSTIFICACION'?'Justificación del empleado':x.tipo==='EXTRA_REGISTRADA'?'Tiempo extra registrado':x.tipo)+' · '+x.empleado+' · '+x.sucursal;
+    const detail=document.createElement('p');
+    const extraDetails=x.tipo==='EXTRA_REGISTRADA'?
+      ['Entrada extra '+new Date(x.datos.entradaTs).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}),
+       'Salida extra '+new Date(x.datos.salidaTs).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}),
+       'Duración '+Math.floor((x.datos.segundos||0)/3600)+':'+('0'+Math.floor((x.datos.segundos||0)%3600/60)).slice(-2)]:[];
+    detail.textContent=[x.fecha,x.hora,x.marca].concat(extraDetails,[x.datos.solicitadoPor,x.motivo]).filter(Boolean).join(' · ');
     card.append(title,detail);
     if(x.tipo==='EXTRA'){
       const mins=document.createElement('input');mins.type='number';mins.min='1';mins.max=String(x.datos.minutosCandidatos||0);mins.value=String(x.datos.minutosCandidatos||0);mins.setAttribute('aria-label','Minutos de tiempo extra a autorizar');card.append(mins);

@@ -1,6 +1,6 @@
 // Núcleo compartido: configuración, API, almacenamiento local, cola offline, rostro, GPS.
 export const CFG={
-  API:'https://script.google.com/macros/s/AKfycby9tz66tB7EwkYGcqJWck6--K0Pjj8fl2U8YKFmRAC-hfYT8oUGS61gMVflSeDcAfnTaQ/exec',
+  API:'https://script.google.com/macros/s/AKfycbxywqwuYDmxyHKJTi-QHlelwGbytFpVXdUVeIl67FhBagXACtVcZlQmpRhfeQHONKI-hQ/exec',
   MODELS:'./models/', // carpeta models/ en la raíz del repo, junto a index.html
   UMBRAL:0.5, MARGEN:0.04, ACC_MAX:150
 };
@@ -32,7 +32,7 @@ export async function sync(){const c=await kv.get('data');const r=await call('bo
 // ---- Cola offline: se guarda ANTES de enviar; el opId evita duplicados ----
 const DEF=['NO_EMP','BAJA','BAD','GPS'];
 export async function enviar(op){await queue.add(op);const r=await call('registrar',op);if(r.ok||r.code==='YA_REGISTRADO'||DEF.includes(r.code)&&op.origen!=='diferido')await queue.del(op.opId);return r;}
-export async function vaciarCola(){for(const op of await queue.all()){const r=await call('registrar',{...op,origen:'diferido'});if(r.ok||r.code==='YA_REGISTRADO')await queue.del(op.opId);else if(r.code==='NET')break;}}
+export async function vaciarCola(){const ops=await queue.all();ops.sort((a,b)=>Date.parse(a.ts)-Date.parse(b.ts));for(const op of ops){const r=await call('registrar',{...op,origen:'diferido'});if(r.ok||r.code==='YA_REGISTRADO')await queue.del(op.opId);else if(r.code==='NET')break;}}
 export const pendientes=async()=>(await queue.all()).length;
 // ---- Rostro (solo descriptores numéricos, nunca fotos) ----
 export const loadFace=()=>Promise.all([faceapi.nets.tinyFaceDetector,faceapi.nets.faceLandmark68Net,faceapi.nets.faceRecognitionNet].map(n=>n.loadFromUri(CFG.MODELS)));

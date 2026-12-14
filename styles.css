@@ -4,7 +4,8 @@ body{background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top) env(s
 [hidden]{display:none!important}
 .screen{min-height:100%;display:grid;place-items:center;padding:20px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:20px;width:min(100%,520px);display:grid;gap:12px}
-input,select,button{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--bd);padding:0 14px;background:var(--card);color:var(--tx)}
+input,select,button,textarea{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--bd);padding:0 14px;background:var(--card);color:var(--tx)}
+textarea{padding:12px 14px;resize:vertical}
 button{cursor:pointer;font-weight:600}button:disabled{opacity:.4}:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 .pri{background:var(--ac);border-color:var(--ac);color:#fff}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}

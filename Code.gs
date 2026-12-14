@@ -4,6 +4,7 @@ const CFG={
   CLIENT_SS:'1j7zP0IJbuajaC5PeNQZj0eUgn4eicTFaUaaB0SoGW10',
   LIC_SS:'1nuPsNgAQUmybYhPdX5Sq8r1m1VXWghG1Zbt8rRaWcdc',
   HORARIOS:['Hora Entrada','Salida Comida','Entrada Comida','Hora Salida'],
+  MARCAS_EXTRA:['Entrada Tiempo Extra','Salida Tiempo Extra'],
   RADIO_M:200, ACC_MAX:150, BLOQUEAR_FUERA:false, RECIENTES:1500, TOKEN_H:24, TURNO_H:16 // TURNO_H: horas máximas que dura un turno abierto (tus turnos son de 8 a 12 h)
 };
 const TURNOS_HEADERS=['ID','DIA','ENTRADA','SALIDA_COMIDA','ENTRADA_COMIDA','SALIDA','TOLERANCIA_MIN','ACTUALIZADO','ACTUALIZADO_POR','COMIDA_CUENTA','COMIDA_MINUTOS'];
@@ -32,6 +33,7 @@ function doPost(e){
     switch(a){
       case 'bootstrap': res=bootstrap_(r); break;
       case 'registrar': res=registrar_(r,lic); break;
+      case 'solicitarJustificacion': res=solicitarJustificacion_(r,lic); break;
       case 'adminLogin': res=adminLogin_(r,lic); break;
       case 'guardarEmpleado': case 'legacyLote': {
         const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
@@ -389,7 +391,7 @@ function solicitarCorreccion_(r,p){
   if(p.rol!=='admin'&&p.rol!=='gerente') throw new ApiError('AUTH_ADMIN','Sin permiso para solicitar correcciones.');
   const id=String(r.id||'').trim().toUpperCase(), fecha=String(r.fecha||''), hora=String(r.hora||''), marca=String(r.marca||''), accion=String(r.accion||'AGREGAR');
   if(!/^[A-Z0-9]{3,12}$/.test(id)||!fechaISOValida_(fecha)||!String(r.motivo||'').trim()) throw new ApiError('BAD','Captura empleado, fecha válida y motivo.');
-  if(accion!=='ANULAR'&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)||CFG.HORARIOS.indexOf(marca)<0)) throw new ApiError('BAD','Captura una hora y tipo de marca válidos.');
+  if(accion!=='ANULAR'&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)||CFG.HORARIOS.concat(CFG.MARCAS_EXTRA).indexOf(marca)<0)) throw new ApiError('BAD','Captura una hora y tipo de marca válidos.');
   const emp=sucPermitida_(p,id), datos={accion,fecha,hora,marca,opId:String(r.opId||'').trim(),fechaOriginal:String(r.fechaOriginal||'')};
   if((accion==='ANULAR'||accion==='REEMPLAZAR')&&!datos.opId) throw new ApiError('BAD','Indica el ID de operación que se corregirá.');
   if((accion==='ANULAR'||accion==='REEMPLAZAR')&&!fechaISOValida_(datos.fechaOriginal)) throw new ApiError('BAD','Indica una fecha original válida para la marca.');
@@ -425,15 +427,53 @@ function extraAprobadaPorEmpleado_(k0,k1){
   if(last<2)return out;
   const anuladas=opsAnuladas_();
   sh.getRange(2,1,last-1,REV_HEADERS.length).getValues().forEach(x=>{
-    if(String(x[1])!=='EXTRA'||String(x[8])!=='APROBADA'||anuladas[String(x[10])])return;
+    const tipo=String(x[1]);
+    if((tipo!=='EXTRA'&&tipo!=='EXTRA_REGISTRADA')||String(x[8])!=='APROBADA'||anuladas[String(x[10])])return;
     const fecha=x[5] instanceof Date?Utilities.formatDate(x[5],tz_(),'yyyy-MM-dd'):String(x[5]||'');if(fecha<k0||fecha>k1)return;
-    try{const d=JSON.parse(String(x[11]||'{}')),id=String(x[3]||'').toUpperCase();out[id]=(out[id]||0)+(Number(d.minutosAprobados)||0);}catch(e){}
+    try{
+      const d=JSON.parse(String(x[11]||'{}')),id=String(x[3]||'').toUpperCase();
+      if(anuladas[String(d.entradaOp||'')]||anuladas[String(d.salidaOp||'')])return;
+      const minutos=tipo==='EXTRA_REGISTRADA'?Number(d.segundos||0)/60:Number(d.minutosAprobados)||0;
+      out[id]=(out[id]||0)+minutos;
+    }catch(e){}
+  });
+  return out;
+}
+function extraRegistradaPorJornada_(k0,k1){
+  const sh=ss_().getSheetByName('Revisiones'),last=sh?sh.getLastRow():0,out={};
+  if(last<2)return out;
+  const anuladas=opsAnuladas_();
+  sh.getRange(2,1,last-1,REV_HEADERS.length).getValues().forEach(x=>{
+    if(String(x[1])!=='EXTRA_REGISTRADA')return;
+    const fecha=x[5] instanceof Date?Utilities.formatDate(x[5],tz_(),'yyyy-MM-dd'):String(x[5]||'');
+    if(fecha<k0||fecha>k1)return;
+    const id=String(x[3]||'').trim().toUpperCase();
+    try{
+      const d=JSON.parse(String(x[11]||'{}'));
+      if(anuladas[String(d.entradaOp||'')]||anuladas[String(d.salidaOp||'')])return;
+      if(!out[id])out[id]={};
+      out[id][fecha]=(out[id][fecha]||0)+(Number(d.segundos)||0);
+    }catch(e){}
+  });
+  return out;
+}
+function justificacionesPorJornada_(k0,k1){
+  const sh=ss_().getSheetByName('Revisiones'),last=sh?sh.getLastRow():0,out={};
+  if(last<2)return out;
+  sh.getRange(2,1,last-1,REV_HEADERS.length).getValues().forEach(x=>{
+    if(String(x[1])!=='JUSTIFICACION')return;
+    const fecha=x[5] instanceof Date?Utilities.formatDate(x[5],tz_(),'yyyy-MM-dd'):String(x[5]||'');
+    if(fecha<k0||fecha>k1)return;
+    const id=String(x[3]||'').trim().toUpperCase(),estado=String(x[8]||'PENDIENTE');
+    if(!out[id])out[id]={};
+    if(!out[id][fecha])out[id][fecha]=[];
+    out[id][fecha].push('JUSTIFICACIÓN '+estado+': '+String(x[9]||''));
   });
   return out;
 }
 function insertarMarcaAprobada_(d,usuario,origen,nota){
   const id=String(d.id||'').trim().toUpperCase(),mark=String(d.horario||'');
-  if(!empMap_()[id]||CFG.HORARIOS.indexOf(mark)<0)throw new ApiError('BAD','No se puede aprobar una marca sin empleado y tipo válidos.');
+  if(!empMap_()[id]||CFG.HORARIOS.concat(CFG.MARCAS_EXTRA).indexOf(mark)<0)throw new ApiError('BAD','No se puede aprobar una marca sin empleado y tipo válidos.');
   const t=d.fecha&&d.hora?Utilities.parseDate(d.fecha+' '+d.hora,tz_(),'yyyy-MM-dd HH:mm'):new Date(d.ts);
   if(isNaN(t.getTime()))throw new ApiError('BAD','La fecha/hora de la marca no es válida.');
   const emp=empMap_()[id],fecha=fk_(t),hora=Utilities.formatDate(t,tz_(),'HH:mm:ss');
@@ -450,6 +490,31 @@ function insertarMarcaAprobada_(d,usuario,origen,nota){
   const f=[id,t,sg||emp.s,mark,tieneGps?lat.toFixed(6)+', '+lng.toFixed(6):'Sin GPS',emp.n,Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),hora,sg,dist,acc||'',est,op,'',origen,+d.confianza||0,emp.s,new Date(),Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),nota||''];
   sh.getRange(last+1,1,1,20).setNumberFormats([['@','dd/MM/yyyy HH:mm:ss','@','@','@','@','dd/MM/yyyy','@','@','0','0','@','@','@','@','0.000','@','dd/MM/yyyy HH:mm:ss','dd/MM/yyyy','@']]).setValues([f]);
   audit_(usuario,origen.toUpperCase(),id,op,nota||'');
+  if(CFG.MARCAS_EXTRA.indexOf(mark)>=0)crearRevisionExtraDesdeRegistros_(id,fecha);
+}
+function crearRevisionExtraDesdeRegistros_(id,fecha){
+  const base=Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),desde=fk_(new Date(base.getTime()-864e5));
+  const hasta=fk_(new Date(base.getTime()+864e5)),eventos=leerRegistros_(desde,hasta)
+    .filter(x=>String(x[0]).trim().toUpperCase()===id)
+    .map(x=>({h:String(x[3]),t:ts_(x),op:String(x[12])}))
+    .filter(x=>x.t&&x.t>=base.getTime()-864e5&&x.t<=base.getTime()+2*864e5)
+    .sort((a,b)=>a.t-b.t);
+  eventos.filter(x=>x.h==='Salida Tiempo Extra').forEach(salida=>{
+    if(revisionExiste_('EXTRA_REGISTRADA',salida.op))return;
+    const anteriores=eventos.filter(x=>x.t<salida.t);
+    const entradaExtra=anteriores.slice().reverse().find(x=>x.h==='Entrada Tiempo Extra');
+    if(!entradaExtra||anteriores.some(x=>x.h==='Salida Tiempo Extra'&&x.t>entradaExtra.t))return;
+    const salidaNormal=anteriores.slice().reverse().find(x=>x.h==='Hora Salida');
+    if(!salidaNormal||entradaExtra.t<salidaNormal.t)return;
+    const entrada=anteriores.slice().reverse().find(x=>x.h==='Hora Entrada'&&x.t<salidaNormal.t);
+    if(!entrada)return;
+    const segundos=Math.max(0,Math.floor((salida.t-entradaExtra.t)/1000));
+    const duracion=('0'+Math.floor(segundos/3600)).slice(-2)+':'+('0'+Math.floor(segundos%3600/60)).slice(-2);
+    nuevaRevision_({tipo:'EXTRA_REGISTRADA',id,sucursal:empMap_()[id].s,fecha:fk_(new Date(entrada.t)),
+      hora:Utilities.formatDate(new Date(salida.t),tz_(),'HH:mm:ss'),marca:'Salida Tiempo Extra',opId:salida.op,
+      motivo:'Tiempo extra registrado: '+duracion+'. Pendiente de autorización de RH/Admin.',
+      datos:{segundos,entradaTs:entradaExtra.t,salidaTs:salida.t,entradaOp:entradaExtra.op,salidaOp:salida.op}});
+  });
 }
 function aplicarCorreccion_(rev,p,datos){
   const accion=datos.accion,id=String(datos.id||'').toUpperCase();
@@ -462,26 +527,7 @@ function aplicarCorreccion_(rev,p,datos){
   if(accion==='AGREGAR'||accion==='REEMPLAZAR'){
     const opId='CORR-'+rev.v[0];
     insertarMarcaAprobada_({id,horario:datos.marca,fecha:datos.fecha,hora:datos.hora,opId},p.u,'correccion_aprobada','Corrección aprobada: '+rev.v[0]);
-    if(datos.marca==='Hora Salida')recalcularExtraCorregida_(id,datos.fecha,datos.hora,opId,accion==='REEMPLAZAR'?datos.opId:'');
   }
-}
-function recalcularExtraCorregida_(id,fecha,hora,opId,opOriginal){
-  if(revisionExiste_('EXTRA',opId))return;
-  const salida=Utilities.parseDate(fecha+' '+hora,tz_(),'yyyy-MM-dd HH:mm'),base=Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd');
-  const m0=fk_(new Date(base.getTime()-864e5)),m1=fk_(new Date(base.getTime()+864e5));
-  const eventos=leerRegistros_(m0,m1).filter(x=>String(x[0]).trim().toUpperCase()===id&&(!opOriginal||String(x[12])!==opOriginal))
-    .map(x=>({h:String(x[3]),t:ts_(x),op:String(x[12])})).filter(x=>x.t&&x.t<=salida.getTime()&&salida.getTime()-x.t<CFG.TURNO_H*36e5)
-    .sort((a,b)=>a.t-b.t);
-  let inicio=0;eventos.forEach((x,i)=>{if(x.h==='Hora Salida'&&x.op!==opId)inicio=i+1;});
-  const turno=eventos.slice(inicio),ent=turno.find(x=>x.h==='Hora Entrada');
-  if(!ent)return;
-  const sch=horarioDia_(id,new Date(ent.t)),ot=minutosExtra_(turno,salida,sch);
-  const fechaJornada=fk_(new Date(ent.t)),horaSalida=Utilities.formatDate(salida,tz_(),'HH:mm:ss');
-  if(ot.incompleto&&!revisionExiste_('INCIDENCIA',opId))nuevaRevision_({tipo:'INCIDENCIA',id,sucursal:empMap_()[id].s,fecha:fechaJornada,hora:horaSalida,marca:'Hora Salida',
-    opId,motivo:'No se pudo calcular jornada completa; faltan marcas de comida después de la corrección.',datos:{opId}});
-  if(ot.minutos>0)nuevaRevision_({tipo:'EXTRA',id,sucursal:empMap_()[id].s,fecha:fechaJornada,hora:horaSalida,marca:'Hora Salida',
-    opId,motivo:'Tiempo adicional estimado tras la corrección: '+ot.minutos+' min; requiere autorización de RH.',
-    datos:{minutosCandidatos:ot.minutos,horario:sch}});
 }
 function revisionesDecidir_(r,p){
   if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para revisar.');
@@ -502,6 +548,7 @@ function revisionesDecidir_(r,p){
       if(!Number.isInteger(mins)||mins<1||mins>max)throw new ApiError('BAD','Los minutos autorizados deben estar entre 1 y '+max+'.');
       datos.minutosAprobados=mins;datos.autorizadaPor=p.u;
     }
+    if(tipo==='EXTRA_REGISTRADA')datos.autorizadaPor=p.u;
   }
   const estado=tipo==='SECUENCIA'||tipo==='INCIDENCIA'?'REVISADA':decision==='APROBAR'?'APROBADA':'RECHAZADA';
   rev.sh.getRange(rev.row,9,1,8).setValues([[estado,rev.v[9],rev.v[10],JSON.stringify(datos),rev.v[12],p.u,new Date(),String(r.nota||'').slice(0,500)]]);
@@ -549,6 +596,28 @@ function fechaISOValida_(s){
   const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
   return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()+1===+m[2]&&d.getUTCDate()===+m[3];
 }
+function retardoEntrada_(cuando){
+  const hora=+Utilities.formatDate(cuando,tz_(),'H'),minuto=+Utilities.formatDate(cuando,tz_(),'m');
+  const referencia=hora*60+Math.floor(minuto/30)*30;
+  return {minutos:Math.max(0,hora*60+minuto-referencia-10),referencia:('0'+Math.floor(referencia/60)).slice(-2)+':'+('0'+referencia%60).slice(-2)};
+}
+function solicitarJustificacion_(r,lic){
+  const id=String(r.id||'').trim().toUpperCase(),fecha=String(r.fecha||''),motivo=String(r.motivo||'').trim();
+  const marca=String(r.marca||''),opId=String(r.opId||'');
+  if(!/^[A-Z0-9]{3,12}$/.test(id)||!fechaISOValida_(fecha)||!motivo||motivo.length>1000||opId.length<8)
+    throw new ApiError('BAD','Captura una fecha válida y una justificación de hasta 1000 caracteres.');
+  if(marca&&CFG.HORARIOS.concat(CFG.MARCAS_EXTRA).indexOf(marca)<0)
+    throw new ApiError('BAD','El tipo de marca no es válido.');
+  const hoy=fk_(new Date());
+  if(fecha>hoy)throw new ApiError('BAD','La justificación no puede ser de una fecha futura.');
+  const emp=empMap_()[id];
+  if(!emp||!emp.a)throw new ApiError('NO_EMP','El empleado no existe o está dado de baja.');
+  if(revisionExiste_('JUSTIFICACION',opId))return {id:opId,repetida:true};
+  const revision=nuevaRevision_({tipo:'JUSTIFICACION',id,sucursal:emp.s,fecha,marca,
+    motivo,opId,datos:{id,fecha,marca,motivo,solicitadoPor:emp.n,licencia:lic.lic},solicitadoPor:emp.n});
+  audit_(emp.n,'SOLICITAR_JUSTIFICACION',id,opId,'Revision '+revision);
+  return {id:revision};
+}
 
 // ---------- Registrar (idempotente, con candado, sucursal calculada en servidor) ----------
 function datosMarca_(r){
@@ -570,18 +639,9 @@ function encolarOffline_(r,emp,motivo){
   return {queuedForReview:true,reviewId:rev,msg:'Marca conservada para revisión de RH.'};
 }
 function minutosHora_(s){const m=String(s||'').match(/^([01]\d|2[0-3]):([0-5]\d)$/);return m?+m[1]*60 + +m[2]:null;}
-function minutosExtra_(turno,cuando,sch){
-  const ent=turno.find(x=>x.h==='Hora Entrada'),salComida=turno.find(x=>x.h==='Salida Comida'),entComida=turno.find(x=>x.h==='Entrada Comida');
-  if(!sch||!ent)return {minutos:0,incompleto:false};
-  const incompleto=!sch.comidaCuenta&&((sch.salidaComida||sch.entradaComida)&&(!salComida||!entComida));
-  const fecha=fk_(new Date(ent.t)),inicio=Utilities.parseDate(fecha+' '+sch.entrada,tz_(),'yyyy-MM-dd HH:mm');
-  let fin=Utilities.parseDate(fecha+' '+sch.salida,tz_(),'yyyy-MM-dd HH:mm');
-  if(fin<=inicio)fin=new Date(fin.getTime()+864e5);
-  return {minutos:Math.max(0,Math.floor((cuando-fin)/60000)),incompleto};
-}
 function registrar_(r,lic){
   const id=String(r.id||'').trim().toUpperCase(), hor=String(r.horario||''), op=String(r.opId||'');
-  if(!id||op.length<8||CFG.HORARIOS.indexOf(hor)<0) throw new ApiError('BAD','Datos incompletos');
+  if(!id||op.length<8||CFG.HORARIOS.concat(CFG.MARCAS_EXTRA).indexOf(hor)<0) throw new ApiError('BAD','Datos incompletos');
   const ahora=new Date(); let cuando=ahora, origen='online',offlineProblem='';
   if(r.origen==='diferido'){
     const t=new Date(r.ts);
@@ -619,42 +679,71 @@ function registrar_(r,lic){
     const last=sh.getLastRow(), st=Math.max(2,last-CFG.RECIENTES+1);
     const rows=last>=2?sh.getRange(st,1,last-st+1,20).getValues():[];
     const anuladas=opsAnuladas_();
-    // ---- Lógica por TURNO (no por fecha): un turno va de una entrada a su salida, aunque cruce la medianoche ----
     const T=cuando.getTime(), mine=[]; let rep=false;
     rows.forEach(x=>{
       if(anuladas[String(x[12])])return;
       if(String(x[12])===op) rep=true;
-      if(String(x[0]).trim().toUpperCase()===id){const t=ts_(x); if(t&&t<=T&&T-t<CFG.TURNO_H*36e5) mine.push({t,h:String(x[3]),hr:hh_(x[7])});}
+      if(String(x[0]).trim().toUpperCase()===id){
+        const t=ts_(x); if(t&&t<=T&&T-t<CFG.TURNO_H*36e5) mine.push({t,h:String(x[3]),hr:hh_(x[7]),op:String(x[12])});
+      }
     });
     mine.sort((p,q)=>p.t-q.t);
-    let i0=0; mine.forEach((m,i)=>{if(m.h==='Hora Salida') i0=i+1;}); // lo anterior a la última salida ya es otro turno
-    const turno=mine.slice(i0), hoy=turno.map(m=>m.h);
-    if(rep) return {repetido:true,nombre:emp.n,hoy,hora};
-    const dupR=turno.find(m=>m.h===hor);
-    if(dupR) throw new ApiError('YA_REGISTRADO','Ya registraste "'+hor+'" en este turno a las '+dupR.hr+'.',{hora:dupR.hr,hoy});
-    const ent=turno.find(m=>m.h==='Hora Entrada');
-    const jornada=hor==='Hora Entrada'?fecha:(ent?fk_(new Date(ent.t)):fecha); // la salida de las 00:01 cuenta en la jornada del día que entró
-    const sch=horarioDia_(id,ent?new Date(ent.t):cuando),notas=[];
-    const prev=turno.slice().sort((a,b)=>a.t-b.t).map(x=>x.h),expected=CFG.HORARIOS[prev.length];
-    if(hor!=='Hora Entrada'&&!ent)notas.push('SIN_ENTRADA');
-    if(expected&&expected!==hor)notas.push('ORDEN_ESPERADO:'+expected);
-    if(hor==='Hora Entrada'&&sch){
-      const entradaPlan=Utilities.parseDate(fecha+' '+sch.entrada,tz_(),'yyyy-MM-dd HH:mm');
-      const demora=Math.floor((cuando-entradaPlan)/60000);
-      if(demora>sch.tolerancia)notas.push('RETARDO:'+(demora-sch.tolerancia)+' min fuera de tolerancia (llegada '+demora+' min tarde)');
+    let inicioCiclo=0;mine.forEach((m,i)=>{if(m.h==='Salida Tiempo Extra')inicioCiclo=i+1;});
+    const ciclo=mine.slice(inicioCiclo);
+    if(rep) return {repetido:true,nombre:emp.n,hoy:ciclo.map(m=>m.h),hora};
+    let entradaIdx=-1,salidaIdx=-1,entradaExtraIdx=-1,salidaExtraIdx=-1;
+    ciclo.forEach((m,i)=>{
+      if(m.h==='Hora Entrada')entradaIdx=i;
+      if(m.h==='Hora Salida')salidaIdx=i;
+      if(m.h==='Entrada Tiempo Extra')entradaExtraIdx=i;
+      if(m.h==='Salida Tiempo Extra')salidaExtraIdx=i;
+    });
+    const marcaExtra=CFG.MARCAS_EXTRA.indexOf(hor)>=0,notas=[];
+    let jornada=fecha,marcaExtraInicio=null,revisionExtra='';
+    if(hor==='Hora Entrada'){
+      if(entradaIdx>=0&&salidaIdx<entradaIdx)throw new ApiError('YA_REGISTRADO','Ya tienes una jornada abierta.');
+    }else if(hor==='Hora Salida'){
+      if(entradaIdx<0||salidaIdx>entradaIdx)throw new ApiError('BAD','Registra primero la entrada de la jornada.');
+    }else if(hor==='Salida Comida'||hor==='Entrada Comida'){
+      if(entradaIdx<0||salidaIdx>entradaIdx)throw new ApiError('BAD','Registra primero la entrada de la jornada.');
+    }else if(hor==='Entrada Tiempo Extra'){
+      if(salidaIdx<0||salidaIdx<entradaIdx)throw new ApiError('BAD','Registra primero la salida normal del día.');
+      if(entradaExtraIdx>=0)throw new ApiError('YA_REGISTRADO','Ya registraste la entrada de tiempo extra.');
+      if(ciclo.slice(salidaIdx+1).length)throw new ApiError('BAD','El tiempo extra debe iniciar después de la salida normal.');
+    }else if(hor==='Salida Tiempo Extra'){
+      if(entradaExtraIdx<0||entradaExtraIdx<salidaIdx||salidaExtraIdx>entradaExtraIdx)
+        throw new ApiError('BAD','Registra primero la entrada de tiempo extra.');
+      marcaExtraInicio=ciclo[entradaExtraIdx];
+    }
+    const entradaJornada=entradaIdx>=0?ciclo[entradaIdx]:null;
+    if(hor!=='Hora Entrada'&&entradaJornada)jornada=fk_(new Date(entradaJornada.t));
+    const marcasJornada=entradaJornada?ciclo.slice(entradaIdx).filter(m=>CFG.HORARIOS.indexOf(m.h)>=0):[];
+    if(CFG.HORARIOS.indexOf(hor)>0&&marcasJornada.some(m=>m.h===hor))
+      throw new ApiError('YA_REGISTRADO','Ya registraste "'+hor+'" en esta jornada.');
+    const prev=marcasJornada.map(m=>m.h),expected=CFG.HORARIOS[prev.length];
+    if(!marcaExtra&&hor!=='Hora Entrada'&&expected&&expected!==hor)notas.push('ORDEN_ESPERADO:'+expected);
+    if(hor==='Hora Entrada'){
+      const tardanza=retardoEntrada_(cuando);
+      if(tardanza.minutos>0)notas.push('RETARDO:'+tardanza.minutos+' min (base '+tardanza.referencia+', tolerancia 10 min)');
     }
     const nota=notas.join('; ');
+    const notaRegistro=hor==='Hora Entrada'?[nota,'RETARDO_BASE_30_MIN'].filter(Boolean).join('; '):nota;
     const sr=sg||emp.s;
-    const f=[id,cuando,sr,hor,tieneGps?lat.toFixed(6)+', '+lng.toFixed(6):'Sin GPS',emp.n,Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),hora,sg,dist,acc||'',est,op,lic.lic,origen,+r.confianza||'',emp.s,ahora,Utilities.parseDate(jornada,tz_(),'yyyy-MM-dd'),nota];
+    const f=[id,cuando,sr,hor,tieneGps?lat.toFixed(6)+', '+lng.toFixed(6):'Sin GPS',emp.n,Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),hora,sg,dist,acc||'',est,op,lic.lic,origen,+r.confianza||'',emp.s,ahora,Utilities.parseDate(jornada,tz_(),'yyyy-MM-dd'),notaRegistro];
     sh.getRange(last+1,1,1,20)
       .setNumberFormats([['@','dd/MM/yyyy HH:mm:ss','@','@','@','@','dd/MM/yyyy','@','@','0','0','@','@','@','@','0.000','@','dd/MM/yyyy HH:mm:ss','dd/MM/yyyy','@']])
       .setValues([f]);
     if(notas.length)nuevaRevision_({tipo:'INCIDENCIA',id,sucursal:emp.s,fecha,hora,marca:hor,motivo:nota,opId:op,datos:datosMarca_(r)});
-    const ot=hor==='Hora Salida'?minutosExtra_(turno,cuando,sch):{minutos:0,incompleto:false};
-    if(ot.incompleto)nuevaRevision_({tipo:'INCIDENCIA',id,sucursal:emp.s,fecha,hora,marca:hor,motivo:'No se pudo calcular jornada completa; faltan marcas de comida.',opId:op,datos:datosMarca_(r)});
-    if(ot.minutos>0)nuevaRevision_({tipo:'EXTRA',id,sucursal:emp.s,fecha:jornada,hora,marca:hor,motivo:'Tiempo adicional estimado: '+ot.minutos+' min; requiere autorización de RH.',opId:op,datos:{minutosCandidatos:ot.minutos,horario:sch}});
+    if(hor==='Salida Tiempo Extra'&&marcaExtraInicio){
+      const segundos=Math.max(0,Math.floor((T-marcaExtraInicio.t)/1000));
+      const duracion=('0'+Math.floor(segundos/3600)).slice(-2)+':'+('0'+Math.floor(segundos%3600/60)).slice(-2);
+      revisionExtra=nuevaRevision_({tipo:'EXTRA_REGISTRADA',id,sucursal:emp.s,fecha:jornada,hora,marca:hor,opId:op,
+        motivo:'Tiempo extra registrado: '+duracion+'. Pendiente de autorización de RH/Admin.',
+        datos:{segundos,entradaTs:marcaExtraInicio.t,salidaTs:T,entradaOp:marcaExtraInicio.op,salidaOp:op}});
+    }
     SpreadsheetApp.flush();
-    return {nombre:emp.n,sucursal:sr,estatus:est,hora,hoy:hor==='Hora Salida'?[]:hoy.concat(hor),minutosExtra:ot.minutos};
+    const hoy=hor==='Salida Tiempo Extra'?[]:(hor==='Hora Entrada'?[hor]:marcasJornada.map(m=>m.h).concat(hor));
+    return {nombre:emp.n,sucursal:sr,estatus:est,hora,hoy,extraPendiente:!!revisionExtra};
   }finally{lock.releaseLock();}
 }
 

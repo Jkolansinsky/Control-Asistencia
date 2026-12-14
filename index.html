@@ -12,13 +12,18 @@
 <div id="app" hidden>
 <header><div id="clock">--:--:--</div><div class="chips"><a class="chip" href="aviso.html" target="_blank">Aviso de privacidad</a><span class="chip" id="cNet"></span><span class="chip" id="cGps"></span><span class="chip" id="cPend" hidden></span><button class="chip" id="voz" aria-label="Voz">🔇</button></div></header>
 <main><div class="cam scan" id="cam"><video id="v" playsinline muted autoplay></video></div>
-<div class="panel"><div id="msg" role="status" aria-live="polite">Cargando…</div><div class="types" id="types" hidden></div></div></main></div>
+<div class="panel"><div id="msg" role="status" aria-live="polite">Cargando…</div><div class="types" id="types" hidden></div>
+<div class="card" id="justBox" hidden><h3>Justificación para RH</h3>
+<label>Fecha <input id="justDate" type="date"></label>
+<label>Marca relacionada <select id="justMark"><option value="">General del día</option><option>Hora Entrada</option><option>Salida Comida</option><option>Entrada Comida</option><option>Hora Salida</option><option>Entrada Tiempo Extra</option><option>Salida Tiempo Extra</option></select></label>
+<textarea id="justReason" rows="3" maxlength="1000" placeholder="Escribe el motivo"></textarea>
+<button id="sendJust" class="pri">Enviar a RH</button><button id="cancelJust">Cancelar</button><p id="justMsg" role="status"></p></div></div></main></div>
 <script type="module">
-import {CFG,kv,login,sync,enviar,vaciarCola,pendientes,loadFace,describe,landmarks,yaw,match,hav,watchGPS,hoyKey} from './core.js';
+import {CFG,kv,login,sync,enviar,call,vaciarCola,pendientes,loadFace,describe,landmarks,yaw,match,hav,watchGPS,hoyKey} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const LIVE=true; // true = prueba de vida (reto de giro de cabeza); false = sin reto
-const TIPOS=[['Hora Entrada','🟢 Entrada'],['Salida Comida','🍽️ Salir a comer'],['Entrada Comida','↩️ Regreso de comer'],['Hora Salida','🔴 Salida']];
-let emps=[],sucs=[],gps=null,state='load',ledger={f:'',ids:{}},voz=localStorage.getItem('ac_voz')==='1',timer=null,last=null,streak=0,miss=0;
+const TIPOS=[['Hora Entrada','🟢 Entrada'],['Salida Comida','🍽️ Salir a comer'],['Entrada Comida','↩️ Regreso de comer'],['Hora Salida','🔴 Salida'],['Entrada Tiempo Extra','🟣 Entrada tiempo extra'],['Salida Tiempo Extra','⚫ Salida tiempo extra']];
+let emps=[],sucs=[],gps=null,state='load',ledger={f:'',ids:{}},voz=localStorage.getItem('ac_voz')==='1',timer=null,last=null,streak=0,miss=0,selectedEmp=null,selectedConf=0;
 function msg(t,s){const m=$('msg');m.textContent=t;if(s){const e=document.createElement('small');e.textContent=s;m.appendChild(e);}}
 const hablar=t=>{if(!voz||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t);u.lang='es-MX';speechSynthesis.cancel();speechSynthesis.speak(u);};
 $('voz').textContent=voz?'🔊':'🔇';
@@ -34,7 +39,7 @@ setInterval(chips,3000);addEventListener('online',()=>{chips();flush();});addEve
 async function loadLedger(){ledger=(await kv.get('ledger'))||{ids:{}};}
 const done=id=>{const e=ledger.ids[id];return e&&Date.now()-e.ts<576e5?e.l:[];}; // turno abierto (máx. 16 h)
 const mark=async(id,l)=>{ledger.ids[id]={l,ts:Date.now()};await kv.set('ledger',ledger);};
-const nx=(id,h)=>h==='Hora Salida'?[]:[...done(id),h];
+const nx=(id,h)=>h==='Salida Tiempo Extra'?[]:[...done(id),h];
 async function cam(){const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});const v=$('v');v.srcObject=s;await v.play();s.getVideoTracks()[0].onended=()=>setTimeout(cam,1500);}
 const wake=async()=>{try{await navigator.wakeLock?.request('screen');}catch{}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});
@@ -83,8 +88,16 @@ async function reto(emp){
 function reset(){clearTimeout(timer);$('types').hidden=true;$('cam').className='cam scan';last=null;streak=0;miss=0;msg('Acércate a la cámara','Mira de frente');state='scan';}
 async function reconocido(emp,conf){
   state='pick';$('cam').className='cam ok';navigator.vibrate?.(60);
-  const hecho=done(emp.id),sug=TIPOS.find(t=>!hecho.includes(t[0])),box=$('types');box.innerHTML='';
-  TIPOS.forEach(([val,lab])=>{const b=document.createElement('button');b.textContent=lab;b.disabled=hecho.includes(val);if(sug&&sug[0]===val)b.className='sug';b.onclick=()=>registrar(emp,val,conf);box.appendChild(b);});
+  selectedEmp=emp;selectedConf=conf;$('justBox').hidden=true;
+  const hecho=done(emp.id),sug=hecho.includes('Entrada Tiempo Extra')?TIPOS[5]:
+    hecho.includes('Hora Salida')?TIPOS[4]:TIPOS.find(t=>!hecho.includes(t[0])),box=$('types');box.innerHTML='';
+  TIPOS.forEach(([val,lab])=>{
+    const b=document.createElement('button');b.textContent=lab;
+    b.disabled=hecho.includes(val)||(val==='Entrada Tiempo Extra'&&!hecho.includes('Hora Salida'))||
+      (val==='Salida Tiempo Extra'&&!hecho.includes('Entrada Tiempo Extra'));
+    if(sug&&sug[0]===val)b.className='sug';b.onclick=()=>registrar(emp,val,conf);box.appendChild(b);
+  });
+  const just=document.createElement('button');just.textContent='📝 Enviar justificación a RH';just.onclick=abrirJustificacion;box.appendChild(just);
   box.hidden=false;
   const g=gps&&Date.now()-gps.t<120000?gps:null;
   const q=g?sucs.map(s=>({s,d:hav(g.lat,g.lng,s.lat,s.lng)})).sort((a,b)=>a.d-b.d)[0]:null;
@@ -92,6 +105,20 @@ async function reconocido(emp,conf){
   msg(sug?'Hola, '+emp.nombre:'Ya completaste tus registros de hoy',aviso);hablar('Hola '+emp.nombre);
   clearTimeout(timer);timer=setTimeout(reset,sug?15000:4000);
 }
+function abrirJustificacion(){
+  if(state!=='pick')return;clearTimeout(timer);state='just';$('types').hidden=true;$('justBox').hidden=false;
+  $('justDate').value=hoyKey();$('justMark').value='';$('justReason').value='';$('justMsg').textContent='';
+}
+$('cancelJust').onclick=()=>{if(state!=='just')return;$('justBox').hidden=true;state='pick';reconocido(selectedEmp,selectedConf);};
+$('sendJust').onclick=async()=>{
+  if(state!=='just'||!selectedEmp)return;
+  const button=$('sendJust'),motivo=$('justReason').value.trim();if(!motivo){$('justMsg').textContent='Escribe el motivo.';return;}
+  button.disabled=true;$('justMsg').textContent='Enviando…';
+  const r=await call('solicitarJustificacion',{id:selectedEmp.id,fecha:$('justDate').value,marca:$('justMark').value,motivo,opId:crypto.randomUUID()});
+  button.disabled=false;
+  if(!r.ok){$('justMsg').textContent='❌ '+(r.msg||'No se pudo enviar.');return;}
+  $('justMsg').textContent='✅ Justificación enviada; RH la revisará.';state='done';await sleep(2500);$('justBox').hidden=true;reset();
+};
 async function registrar(emp,horario,conf){
   if(state!=='pick')return;state='send';clearTimeout(timer);$('types').hidden=true;msg('Registrando…');
   const g=gps&&Date.now()-gps.t<120000?gps:null;
@@ -99,7 +126,7 @@ async function registrar(emp,horario,conf){
   const r=await Promise.race([enviar(op),sleep(4000).then(()=>null)]); // la espera máxima percibida es 4 s
   const et=TIPOS.find(t=>t[0]===horario)[1],c=$('cam');
   if(r&&r.queuedForReview){await mark(emp.id,nx(emp.id,horario));c.className='cam er';msg('⏳ Marca conservada para revisión de RH',emp.nombre+' · No contará hasta ser aprobada');}
-  else if(r&&r.ok){await mark(emp.id,r.hoy||nx(emp.id,horario));c.className='cam ok';msg('✅ '+et,emp.nombre+' · '+r.hora+(r.estatus&&r.estatus!=='OK'?' · '+r.estatus:''));hablar('Registro correcto');}
+  else if(r&&r.ok){await mark(emp.id,r.hoy||nx(emp.id,horario));c.className='cam ok';msg(r.extraPendiente?'⏳ Tiempo extra registrado; pendiente de revisión de RH/Admin':'✅ '+et,emp.nombre+' · '+r.hora+(r.estatus&&r.estatus!=='OK'?' · '+r.estatus:''));hablar(r.extraPendiente?'Tiempo extra pendiente de revisión':'Registro correcto');}
   else if(r&&r.code==='YA_REGISTRADO'){await mark(emp.id,r.hoy||nx(emp.id,horario));c.className='cam er';msg('⚠️ Ya estaba registrada',r.msg);}
   else if(!r||['NET','SERVER','LIC'].includes(r.code)||String(r.code).startsWith('AUTH')){await mark(emp.id,nx(emp.id,horario));c.className='cam ok';msg('✅ Guardado en el dispositivo','Se enviará automáticamente');}
   else{c.className='cam er';msg('❌ '+(r.msg||'Error'),emp.nombre);hablar('No se pudo registrar');}
