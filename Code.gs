@@ -27,6 +27,7 @@ function doPost(e){
     if(a==='reportePdf') return out_(Object.assign({ok:true},reportePdf_(r,tok_(r.token,'rep'))));
     if(a==='estadoSistema') return out_(Object.assign({ok:true},estadoSistema_(tok_(r.token,'rep'))));
     if(a==='revisionesList') return out_(Object.assign({ok:true},revisionesList_(tok_(r.token,'rep'))));
+    if(a==='auditoriaSeguimiento') return out_(Object.assign({ok:true},auditoriaSeguimiento_(tok_(r.token,'rep'))));
     if(a==='revisionesDecidir') return out_(Object.assign({ok:true},revisionesDecidir_(r,tok_(r.token,'rep'))));
     if(a==='solicitarCorreccion') return out_(Object.assign({ok:true},solicitarCorreccion_(r,tok_(r.token,'rep'))));
     const lic=tok_(r.token,'dev'); let res;
@@ -35,9 +36,9 @@ function doPost(e){
       case 'registrar': res=registrar_(r,lic); break;
       case 'solicitarJustificacion': res=solicitarJustificacion_(r,lic); break;
       case 'adminLogin': res=adminLogin_(r,lic); break;
-      case 'guardarEmpleado': case 'legacyLote': {
+      case 'guardarEmpleado': {
         const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
-        res=a==='guardarEmpleado'?guardar_(r,ad.u):legacy_(r); break; }
+        res=guardar_(r,ad.u); break; }
       case 'leerHorario': case 'guardarHorario': {
         const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
         res=a==='leerHorario'?leerHorario_(r):guardarHorario_(r,ad.u); break; }
@@ -375,6 +376,26 @@ function revisionesList_(p){
     out.push({id:String(v[0]),tipo:String(v[1]),creado:hh_(v[2]),empleado:String(v[3]),sucursal:String(v[4]),fecha,hora,marca:String(v[7]),motivo:String(v[9]),opId:String(v[10]),datos});
   });
   return {revisiones:out.slice(-200).reverse()};
+}
+function auditoriaSeguimiento_(p){
+  if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para consultar el seguimiento.');
+  const sh=hojaRevisiones_(),last=sh.getLastRow();
+  if(last<2)return {revisiones:[],total:0,limite:500};
+  const rows=sh.getRange(2,1,last-1,REV_HEADERS.length).getValues(),out=[];
+  rows.forEach(v=>{
+    const sucursal=String(v[4]||'').trim();
+    if(p.rol==='gerente'&&sucursal.toUpperCase()!==String(p.suc||'').trim().toUpperCase())return;
+    out.push({
+      id:String(v[0]||''),tipo:String(v[1]||''),creado:v[2] instanceof Date?Utilities.formatDate(v[2],tz_(),'dd/MM/yyyy HH:mm'):String(v[2]||''),
+      empleado:String(v[3]||''),sucursal,fecha:v[5] instanceof Date?fk_(v[5]):String(v[5]||''),
+      hora:v[6] instanceof Date?Utilities.formatDate(v[6],tz_(),'HH:mm:ss'):String(v[6]||''),
+      marca:String(v[7]||''),estado:String(v[8]||'PENDIENTE'),motivo:String(v[9]||''),
+      solicitadoPor:String(v[12]||''),revisadoPor:String(v[13]||''),
+      revisado:v[14] instanceof Date?Utilities.formatDate(v[14],tz_(),'dd/MM/yyyy HH:mm'):String(v[14]||''),
+      notaRevision:String(v[15]||'')
+    });
+  });
+  return {revisiones:out.slice(-500).reverse(),total:out.length,limite:500};
 }
 function estadoSistema_(p){
   const sh=ss_().getSheetByName('Revisiones'),last=sh?sh.getLastRow():0;let pendientes=0;
@@ -836,17 +857,6 @@ function guardar_(r,usuario){
     bump_(); return {id};
   }finally{lock.releaseLock();}
 }
-function legacy_(r){ // entrega fotos antiguas (de 4 en 4) para convertirlas a descriptor en el navegador
-  const sh=ss_().getSheetByName('BD'), n=sh.getLastRow()-1; if(n<1) return {lote:[]};
-  const a=sh.getRange(2,1,n,1).getValues(), d9=sh.getRange(2,9,n,1).getValues(), skip=r.skip||[], lote=[];
-  for(let i=0;i<n&&lote.length<4;i++){
-    const id=String(a[i][0]).trim().toUpperCase(); if(!id||d9[i][0]||skip.indexOf(id)>=0) continue;
-    const f=String(sh.getRange(i+2,8).getValue()||''); if(f.length<100) continue;
-    lote.push({id,foto:f.indexOf('data:')===0?f:'data:image/jpeg;base64,'+f});
-  }
-  return {lote};
-}
-
 // ---------- Ejecutar UNA vez desde el editor ----------
 function configuracionInicial(){
   const ss=ss_(), reg=ss.getSheetByName('Registros');

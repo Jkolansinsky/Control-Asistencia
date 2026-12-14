@@ -27,4 +27,14 @@ main{display:grid;gap:12px;padding:0 16px 16px;grid-template-rows:minmax(0,1fr) 
 .types button{min-height:80px;font-size:1.05rem}
 .types button.sug{background:var(--ac);border-color:var(--ac);color:#fff}
 pre{max-height:40vh;overflow:auto;font-size:.78rem;white-space:pre-wrap}
+.audit-groups{display:grid;gap:14px}
+.audit-branch{display:grid;gap:8px}
+.audit-branch h4{padding:8px 10px;background:#1F2937;color:#fff;border-radius:10px}
+.audit-item{display:grid;gap:7px;padding:12px;border:1px solid var(--bd);border-left:7px solid;border-radius:12px}
+.audit-item-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.audit-status{font-size:.75rem;font-weight:800}
+.audit-item.pending{background:#fffbeb;border-color:#f59e0b}
+.audit-item.approved{background:#f0fdf4;border-color:#16a34a}
+.audit-item.rejected{background:#fef2f2;border-color:#dc2626}
+.audit-item.reviewed{background:#eff6ff;border-color:#2563eb}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

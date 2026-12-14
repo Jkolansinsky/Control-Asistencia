@@ -5,10 +5,11 @@
 <script src="face-api.js"></script>
 </head><body>
 <section id="lg" class="screen"><div class="card"><h2>Administración</h2>
+<p>Administradores y gerentes pueden consultar el seguimiento. La edición de empleados requiere una licencia de administración activa en este dispositivo.</p>
 <input id="u" placeholder="Usuario" autocomplete="username"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
 <button id="go" class="pri">Entrar</button><p id="lm" role="status"></p><a href="index.html">← Volver al registro</a></div></section>
 <div id="ad" hidden style="max-width:640px;margin:0 auto;padding:16px;display:grid;gap:14px">
-<div class="card"><h3>Alta o edición de empleado</h3>
+<div class="card" id="staffPanel" hidden><h3>Alta o edición de empleado</h3>
 <div class="row"><input id="id" placeholder="ID (3-12)" maxlength="12" autocapitalize="characters"><select id="st"><option>Alta</option><option>Baja</option></select></div>
 <input id="nom" placeholder="Nombre completo"><div class="row"><select id="suc"></select><input id="pue" placeholder="Puesto"></div>
 <div class="cam" style="height:280px"><video id="v" playsinline muted autoplay></video></div>
@@ -16,23 +17,97 @@
 <label>o subir una foto (no se guarda): <input id="fil" type="file" accept="image/*"></label>
 <label><input type="checkbox" id="cons" style="min-height:auto"> El empleado firmó el consentimiento expreso por escrito (<a href="aviso.html" target="_blank">ver formato</a>)</label>
 <button id="sav" class="pri">Guardar empleado</button><p id="am" role="status"></p></div>
-<div class="card"><h3>Migrar fotos antiguas</h3><p>Convierte las fotos de la hoja BD en descriptores y borra la foto de la celda.</p>
-<button id="mig">Convertir fotos de la hoja BD</button><pre id="log"></pre></div></div>
+<section class="card" id="followPanel">
+<h3>Seguimiento de revisiones</h3>
+<p id="followWho"></p>
+<p>Vista de solo lectura. El color muestra el estado de cada solicitud; para responder, usa el flujo de revisiones correspondiente.</p>
+<button id="refreshFollow">Actualizar seguimiento</button>
+<p id="followStatus" role="status"></p>
+<div id="followList" class="audit-groups"></div>
+</section>
+<button id="logout">Salir</button>
+</div>
 <script type="module">
-import {call,login,sync,loadFace,describe,dist} from './core.js';
+import {CFG,call,login,sync,loadFace,describe,dist} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let adm=null,ds=null,data=null;
+let adm=null,ds=null,data=null,reportToken='';
+async function reportApi(action,data){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
+  try{
+    const r=await fetch(CFG.API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({action,token:reportToken,...data}),signal:c.signal});
+    return await r.json();
+  }catch{return {ok:false,code:'NET',msg:'Sin conexión o tiempo agotado.'};}
+  finally{clearTimeout(t);}
+}
 $('go').onclick=async()=>{
-  const lic=localStorage.getItem('ac_lic');if(!lic){$('lm').textContent='Primero activa este dispositivo en index.html';return;}
-  $('lm').textContent='Validando…';await login(lic);
-  const r=await call('adminLogin',{usuario:$('u').value,password:$('p').value});
-  if(!r.ok){$('lm').textContent='❌ '+r.msg;return;}
-  adm=r.adminToken;$('lg').hidden=true;$('ad').hidden=false;init();
+  const button=$('go');button.disabled=true;$('lm').textContent='Validando…';
+  const credentials={usuario:$('u').value.trim(),password:$('p').value};
+  const access=await reportApi('reporteLogin',credentials);
+  if(!access.ok){button.disabled=false;$('lm').textContent='❌ '+access.msg;return;}
+  reportToken=access.token;
+  if(access.rol==='admin'){
+    const lic=localStorage.getItem('ac_lic');
+    if(lic){
+      const active=await login(lic);
+      if(active.ok){
+        const adminAccess=await call('adminLogin',credentials);
+        if(adminAccess.ok)adm=adminAccess.adminToken;
+      }
+    }
+  }
+  $('staffPanel').hidden=!adm;
+  $('followWho').textContent=access.usuario+(access.rol==='gerente'?' · '+(access.sucursales||[])[0]:' · Todas las sucursales');
+  $('lg').hidden=true;$('ad').hidden=false;button.disabled=false;
+  if(adm)await init();
+  if(access.rol==='admin'&&!adm)$('followStatus').textContent='Acceso de solo lectura. Activa una licencia de administración en este dispositivo para editar empleados.';
+  await loadFollow();
 };
 async function init(){
   $('am').textContent='Cargando modelos…';await loadFace();data=await sync();
   ((data&&data.sucursales)||[]).forEach(s=>$('suc').add(new Option(s.nombre,s.nombre)));
   try{$('v').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('am').textContent='Listo';}catch{$('am').textContent='⚠️ Permite la cámara o sube una foto';}
+}
+const estadoRevision=x=>{
+  if(x.estado==='APROBADA')return {clase:'approved',label:x.tipo==='EXTRA_REGISTRADA'?'AUTORIZADA':'APROBADA'};
+  if(x.estado==='RECHAZADA')return {clase:'rejected',label:'RECHAZADA'};
+  if(x.estado==='REVISADA')return {clase:'reviewed',label:'CONTESTADA · REVISADA'};
+  return {clase:'pending',label:'NUEVA · PENDIENTE'};
+};
+async function loadFollow(){
+  const button=$('refreshFollow');button.disabled=true;$('followStatus').textContent='Cargando…';
+  const r=await reportApi('auditoriaSeguimiento',{});
+  button.disabled=false;
+  if(!r.ok){$('followStatus').textContent='❌ '+r.msg;return;}
+  const list=$('followList');list.replaceChildren();
+  const revisions=r.revisiones||[];
+  $('followStatus').textContent= revisions.length?
+    'Mostrando '+revisions.length+' de '+r.total+' revisiones.'+(r.total>r.limite?' Se muestran las más recientes.':''):
+    'No hay revisiones registradas para este acceso.';
+  const groups={};
+  revisions.forEach(x=>{const key=x.sucursal||'Sin sucursal';(groups[key]=groups[key]||[]).push(x);});
+  Object.keys(groups).sort((a,b)=>a.localeCompare(b)).forEach(sucursal=>{
+    const section=document.createElement('section');section.className='audit-branch';
+    const heading=document.createElement('h4');heading.textContent=sucursal+' · '+groups[sucursal].length;
+    section.append(heading);
+    groups[sucursal].forEach(x=>{
+      const status=estadoRevision(x),card=document.createElement('article');
+      card.className='audit-item '+status.clase;
+      const top=document.createElement('div');top.className='audit-item-head';
+      const title=document.createElement('strong');title.textContent=(x.tipo||'Revisión')+' · '+(x.empleado||'Sin ID');
+      const badge=document.createElement('span');badge.className='audit-status';badge.textContent=status.label;
+      top.append(title,badge);card.append(top);
+      const info=document.createElement('p');
+      info.textContent=[x.fecha,x.hora,x.marca,'Creada '+x.creado].filter(Boolean).join(' · ');
+      card.append(info);
+      if(x.motivo){const reason=document.createElement('p');reason.textContent='Motivo: '+x.motivo;card.append(reason);}
+      const follow=[x.solicitadoPor?'Solicitó: '+x.solicitadoPor:'',x.revisadoPor?'Atendió: '+x.revisadoPor:'',
+        x.revisado?'Respondida: '+x.revisado:'',x.notaRevision?'Nota: '+x.notaRevision:''].filter(Boolean);
+      if(follow.length){const detail=document.createElement('p');detail.textContent=follow.join(' · ');card.append(detail);}
+      section.append(card);
+    });
+    list.append(section);
+  });
 }
 function revisar(){
   const id=$('id').value.trim().toUpperCase();
@@ -62,21 +137,6 @@ $('sav').onclick=async()=>{
   $('am').textContent=r.ok?'✅ Guardado. Las tablets lo recibirán en minutos.':'❌ '+r.msg;
   if(r.ok){ds=null;$('cons').checked=false;['id','nom','pue'].forEach(i=>$(i).value='');data=await sync();}
 };
-$('mig').onclick=async()=>{
-  const L=t=>{$('log').textContent+=t+'\n';};$('mig').disabled=true;const skip=[];let ok=0;
-  for(;;){
-    const r=await call('legacyLote',{adminToken:adm,skip});
-    if(!r.ok){L('❌ '+r.msg);break;}
-    if(!r.lote.length){L('✔ Terminado: '+ok+' migrados, '+skip.length+' omitidos');break;}
-    for(const e of r.lote){
-      try{
-        const img=new Image();img.src=e.foto;await img.decode();let x=await describe(img);
-        if(!x){const c=document.createElement('canvas');c.width=c.height=Math.max(img.width,img.height);c.getContext('2d').drawImage(img,0,0);x=await describe(c);}
-        if(!x)throw 0;const g=await call('guardarEmpleado',{adminToken:adm,id:e.id,descriptors:[Array.from(x.descriptor)]});
-        if(!g.ok)throw 0;ok++;L('✅ '+e.id);
-      }catch{skip.push(e.id);L('⚠️ '+e.id+': sin rostro detectable, vuelve a darlo de alta');}
-    }
-  }
-  $('mig').disabled=false;
-};
+$('refreshFollow').onclick=loadFollow;
+$('logout').onclick=()=>location.reload();
 </script></body></html>
