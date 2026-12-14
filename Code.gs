@@ -820,7 +820,6 @@ function guardar_(r,usuario){
   }
   const lock=LockService.getScriptLock(); lock.waitLock(20000);
   try{
-    const horarioSheet=hojaHorarioSemanal_();
     const sh=ss_().getSheetByName('BD'), n=sh.getLastRow()-1, ids=n>0?sh.getRange(2,1,n,1).getValues():[];
     let row=0; ids.forEach((x,i)=>{if(String(x[0]).trim().toUpperCase()===id) row=i+2;});
     const now=Utilities.formatDate(new Date(),tz_(),'dd/MM/yyyy HH:mm:ss');
@@ -833,7 +832,6 @@ function guardar_(r,usuario){
     if(r.sucursal) set(2,r.sucursal); if(r.nombre) set(5,r.nombre); if(r.status) set(6,r.status); if(r.puesto) set(7,r.puesto);
     if(ds){set(9,ds); set(8,''); set(10,now); set(11,now);} // set(11)=fecha del consentimiento; borra la foto antigua
     if(String(r.status||'').toLowerCase()==='baja') set(9,''); // al dar de baja se elimina el dato biométrico
-    asegurarFilaHorarioSemanal_(id,horarioSheet);
     audit_(usuario,'GUARDAR_EMPLEADO',id,'',JSON.stringify({antes:before,despues:{sucursal:r.sucursal||before.sucursal,nombre:r.nombre||before.nombre,status:r.status||before.status,puesto:r.puesto||before.puesto}}));
     bump_(); return {id};
   }finally{lock.releaseLock();}
@@ -857,7 +855,7 @@ function configuracionInicial(){
   reg.getRange('A2:A').setNumberFormat('@');
   ss.getSheetByName('BD').getRange(1,9,1,3).setValues([['descriptor','actualizado','consentimiento']]);
   ss.getSheetByName('admin').getRange(1,5,1,4).setValues([['Hash','Salt','Rol','Sucursal']]);
-  hojaTurnos_();sincronizarEmpleadosHorarioSemanal_();hojaRevisiones_();hojaAuditoria_();
+  hojaRevisiones_();hojaAuditoria_();
   instalarDisparadores(); if(!ss.getSheetByName('Reporte')) prepararReporte();
   bump_(); Logger.log('Listo. Ahora implementa la web app.');
 }
