@@ -7,25 +7,25 @@
 <section id="lg" class="screen"><div class="card"><h2>Administración</h2>
 <p>Administradores y gerentes pueden consultar el seguimiento. La edición de empleados requiere una licencia de administración activa en este dispositivo.</p>
 <input id="u" placeholder="Usuario" autocomplete="username"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
-<button id="go" class="pri">Entrar</button><p id="lm" role="status"></p><a href="index.html">← Volver al registro</a></div></section>
+<button id="go" class="btn-info">Entrar</button><p id="lm" role="status"></p><a href="index.html">← Volver al registro</a></div></section>
 <div id="ad" hidden style="max-width:640px;margin:0 auto;padding:16px;display:grid;gap:14px">
 <div class="card" id="staffPanel" hidden><h3>Alta o edición de empleado</h3>
 <div class="row"><input id="id" placeholder="ID (3-12)" maxlength="12" autocapitalize="characters"><select id="st"><option>Alta</option><option>Baja</option></select></div>
 <input id="nom" placeholder="Nombre completo"><div class="row"><select id="suc"></select><input id="pue" placeholder="Puesto"></div>
 <div class="cam" style="height:280px"><video id="v" playsinline muted autoplay></video></div>
-<button id="cap">📸 Capturar rostro (3 tomas)</button>
+<button id="cap" class="btn-info">📸 Capturar rostro (3 tomas)</button>
 <label>o subir una foto (no se guarda): <input id="fil" type="file" accept="image/*"></label>
 <label><input type="checkbox" id="cons" style="min-height:auto"> El empleado firmó el consentimiento expreso por escrito (<a href="aviso.html" target="_blank">ver formato</a>)</label>
-<button id="sav" class="pri">Guardar empleado</button><p id="am" role="status"></p></div>
+<button id="sav" class="btn-positive">Guardar empleado</button><p id="am" role="status"></p></div>
 <section class="card" id="followPanel">
 <h3>Seguimiento de revisiones</h3>
 <p id="followWho"></p>
 <p>Vista de solo lectura. El color muestra el estado de cada solicitud; para responder, usa el flujo de revisiones correspondiente.</p>
-<button id="refreshFollow" class="pri">Actualizar seguimiento</button>
+<button id="refreshFollow" class="btn-info">Actualizar seguimiento</button>
 <p id="followStatus" role="status"></p>
 <div id="followList" class="audit-groups"></div>
 </section>
-<button id="logout">Salir</button>
+<button id="logout" class="btn-neutral">Salir</button>
 </div>
 <script type="module">
 import {CFG,call,login,sync,loadFace,describe,dist} from './core.js';

@@ -6,8 +6,24 @@ body{background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top) env(s
 .card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:20px;width:min(100%,520px);display:grid;gap:12px}
 input,select,button,textarea{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--bd);padding:0 14px;background:var(--card);color:var(--tx)}
 textarea{padding:12px 14px;resize:vertical}
-button{cursor:pointer;font-weight:600}button:disabled{opacity:.4}:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+button{cursor:pointer;font-weight:600;transition:filter .15s ease,transform .15s ease}
+button:hover:not(:disabled){filter:brightness(.94)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 .pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn-positive{background:#15803d;border-color:#15803d;color:#fff}
+.btn-negative{background:#b91c1c;border-color:#b91c1c;color:#fff}
+.btn-info{background:#2563eb;border-color:#2563eb;color:#fff}
+.btn-choice{background:#eff6ff;border-color:#93c5fd;color:#1e40af}
+.btn-neutral{background:#e5e7eb;border-color:#d1d5db;color:#1f2937}
+.chip.btn-neutral{background:#e5e7eb;border-color:#d1d5db}
+.mark-entry{background:#15803d;border-color:#15803d;color:#fff}
+.mark-break-out{background:#d97706;border-color:#d97706;color:#fff}
+.mark-break-in{background:#2563eb;border-color:#2563eb;color:#fff}
+.mark-exit{background:#b91c1c;border-color:#b91c1c;color:#fff}
+.mark-extra-in{background:#7e22ce;border-color:#7e22ce;color:#fff}
+.mark-extra-out{background:#374151;border-color:#374151;color:#fff}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;flex-wrap:wrap}
@@ -25,7 +41,7 @@ main{display:grid;gap:12px;padding:0 16px 16px;grid-template-rows:minmax(0,1fr) 
 #msg small{display:block;font-weight:500;color:var(--mu);font-size:.72em;margin-top:4px}
 .types{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .types button{min-height:80px;font-size:1.05rem}
-.types button.sug{background:var(--ac);border-color:var(--ac);color:#fff}
+.types button.sug{box-shadow:0 0 0 3px #111827}
 pre{max-height:40vh;overflow:auto;font-size:.78rem;white-space:pre-wrap}
 .audit-groups{display:grid;gap:14px}
 .audit-branch{display:grid;gap:8px}

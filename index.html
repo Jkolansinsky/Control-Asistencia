@@ -8,16 +8,16 @@
 </head><body>
 <section id="act" class="screen" hidden><div class="card"><h2>Activar dispositivo</h2>
 <input id="lic" placeholder="Código de licencia (LIC-001)" autocapitalize="characters" autocomplete="off">
-<button id="actBtn" class="pri">Activar</button><p id="actMsg" role="status"></p><a href="aviso.html" target="_blank">Aviso de privacidad</a></div></section>
+<button id="actBtn" class="btn-info">Activar</button><p id="actMsg" role="status"></p><a href="aviso.html" target="_blank">Aviso de privacidad</a></div></section>
 <div id="app" hidden>
-<header><div id="clock">--:--:--</div><div class="chips"><a class="chip" href="aviso.html" target="_blank">Aviso de privacidad</a><span class="chip" id="cNet"></span><span class="chip" id="cGps"></span><span class="chip" id="cPend" hidden></span><button class="chip" id="voz" aria-label="Voz">🔇</button></div></header>
+<header><div id="clock">--:--:--</div><div class="chips"><a class="chip" href="aviso.html" target="_blank">Aviso de privacidad</a><span class="chip" id="cNet"></span><span class="chip" id="cGps"></span><span class="chip" id="cPend" hidden></span><button class="chip btn-neutral" id="voz" aria-label="Voz">🔇</button></div></header>
 <main><div class="cam scan" id="cam"><video id="v" playsinline muted autoplay></video></div>
 <div class="panel"><div id="msg" role="status" aria-live="polite">Cargando…</div><div class="types" id="types" hidden></div>
 <div class="card" id="justBox" hidden><h3>Justificación para RH</h3>
 <label>Fecha <input id="justDate" type="date"></label>
 <label>Marca relacionada <select id="justMark"><option value="">General del día</option><option>Hora Entrada</option><option>Salida Comida</option><option>Entrada Comida</option><option>Hora Salida</option><option>Entrada Tiempo Extra</option><option>Salida Tiempo Extra</option></select></label>
 <textarea id="justReason" rows="3" maxlength="1000" placeholder="Escribe el motivo"></textarea>
-<button id="sendJust" class="pri">Enviar a RH</button><button id="cancelJust">Cancelar</button><p id="justMsg" role="status"></p></div></div></main></div>
+<button id="sendJust" class="btn-positive">Enviar a RH</button><button id="cancelJust" class="btn-neutral">Cancelar</button><p id="justMsg" role="status"></p></div></div></main></div>
 <script type="module">
 import {CFG,kv,login,sync,enviar,call,vaciarCola,pendientes,loadFace,describe,landmarks,yaw,match,hav,watchGPS,hoyKey} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -93,11 +93,15 @@ async function reconocido(emp,conf){
     hecho.includes('Hora Salida')?TIPOS[4]:TIPOS.find(t=>!hecho.includes(t[0])),box=$('types');box.innerHTML='';
   TIPOS.forEach(([val,lab])=>{
     const b=document.createElement('button');b.textContent=lab;
+    b.className=({
+      'Hora Entrada':'mark-entry','Salida Comida':'mark-break-out','Entrada Comida':'mark-break-in',
+      'Hora Salida':'mark-exit','Entrada Tiempo Extra':'mark-extra-in','Salida Tiempo Extra':'mark-extra-out'
+    })[val];
     b.disabled=hecho.includes(val)||(val==='Entrada Tiempo Extra'&&!hecho.includes('Hora Salida'))||
       (val==='Salida Tiempo Extra'&&!hecho.includes('Entrada Tiempo Extra'));
-    if(sug&&sug[0]===val)b.className='sug';b.onclick=()=>registrar(emp,val,conf);box.appendChild(b);
+    if(sug&&sug[0]===val)b.classList.add('sug');b.onclick=()=>registrar(emp,val,conf);box.appendChild(b);
   });
-  const just=document.createElement('button');just.textContent='📝 Enviar justificación a RH';just.onclick=abrirJustificacion;box.appendChild(just);
+  const just=document.createElement('button');just.className='btn-info';just.textContent='📝 Enviar justificación a RH';just.onclick=abrirJustificacion;box.appendChild(just);
   box.hidden=false;
   const g=gps&&Date.now()-gps.t<120000?gps:null;
   const q=g?sucs.map(s=>({s,d:hav(g.lat,g.lng,s.lat,s.lng)})).sort((a,b)=>a.d-b.d)[0]:null;

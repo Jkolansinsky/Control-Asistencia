@@ -5,21 +5,21 @@
 </head><body>
 <section id="lg" class="screen"><div class="card"><h2>Reporte de asistencia</h2>
 <input id="u" placeholder="Usuario" autocomplete="username" autocapitalize="none"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
-<button id="go" class="pri">Entrar</button><p id="lm" role="status"></p></div></section>
+<button id="go" class="btn-info">Entrar</button><p id="lm" role="status"></p></div></section>
 <section id="fm" class="screen" hidden><div class="card">
 <h2>Descargar reporte en PDF</h2><p id="who" style="color:var(--mu)"></p>
 <label>Sucursal <select id="suc"></select></label>
-<div class="row"><button data-q="s0">Semana actual<br><small>jue → mié</small></button><button data-q="s1">Semana anterior<br><small>jue → mié</small></button></div>
-<div class="row"><button data-q="q0">Quincena actual</button><button data-q="q1">Quincena anterior</button></div>
+<div class="row"><button class="btn-choice" data-q="s0">Semana actual<br><small>jue → mié</small></button><button class="btn-choice" data-q="s1">Semana anterior<br><small>jue → mié</small></button></div>
+<div class="row"><button class="btn-choice" data-q="q0">Quincena actual</button><button class="btn-choice" data-q="q1">Quincena anterior</button></div>
 <div class="row"><label>Del <input id="ini" type="date"></label><label>Al <input id="fin" type="date"></label></div>
 <label id="mw" hidden>Mostrar <select id="modo"><option>Personal asignado a la sucursal</option><option>Registros hechos en la sucursal</option></select></label>
-<button id="pdf" class="pri">Generar PDF</button><p id="st" role="status"></p>
-<div id="res" class="row" hidden><a id="ver" class="chip" target="_blank">📄 Abrir PDF</a><a id="dl" class="chip">⬇️ Descargar</a><button id="sh" hidden>📤 Compartir</button></div>
-<button id="openReviews">Incidencias, correcciones y horas extra</button>
-<button id="out">Salir</button></div></section>
+<button id="pdf" class="btn-info">Generar PDF</button><p id="st" role="status"></p>
+<div id="res" class="row" hidden><a id="ver" class="chip" target="_blank">📄 Abrir PDF</a><a id="dl" class="chip">⬇️ Descargar</a><button id="sh" class="btn-info" hidden>📤 Compartir</button></div>
+<button id="openReviews" class="btn-info">Incidencias, correcciones y horas extra</button>
+<button id="out" class="btn-neutral">Salir</button></div></section>
 <section id="rv" class="screen" hidden><div class="card" style="width:min(100%,760px)">
 <h2>Incidencias y autorizaciones</h2><p id="rvwho" style="color:var(--mu)"></p>
-<button id="reloadRv" class="pri" >Actualizar pendientes</button><p id="monitorStats" role="status"></p><p id="rvst" role="status"></p><div id="rvlist" style="display:grid;gap:10px"></div>
+<button id="reloadRv" class="btn-info">Actualizar pendientes</button><p id="monitorStats" role="status"></p><p id="rvst" role="status"></p><div id="rvlist" style="display:grid;gap:10px"></div>
 <h3>Solicitar corrección de marca</h3>
 <p>La corrección queda pendiente; no modifica ni elimina la marca original hasta que un administrador o gerente la apruebe.</p>
 <label>Acción <select id="ca"><option value="AGREGAR">Agregar marca omitida</option><option value="REEMPLAZAR">Reemplazar marca existente</option><option value="ANULAR">Anular marca existente</option></select></label>
@@ -29,8 +29,8 @@
 <input id="cop" placeholder="ID de operación original (para reemplazar/anular)">
 <label>Fecha original de la marca <input id="cdateOrig" type="date"></label>
 <label>Motivo <input id="creason" placeholder="Explica el motivo de la corrección"></label>
-<button id="sendCorrection" class="pri">Enviar solicitud</button><p id="cmsg" role="status"></p>
-<button id="backReport">Volver a reportes</button></div></section>
+<button id="sendCorrection" class="btn-positive">Enviar solicitud</button><p id="cmsg" role="status"></p>
+<button id="backReport" class="btn-neutral">Volver a reportes</button></div></section>
 <script type="module">
 import {CFG} from './core.js';
 const $=i=>document.getElementById(i);let tok=sessionStorage.getItem('rep_tok'),info=JSON.parse(sessionStorage.getItem('rep_info')||'null');
@@ -106,14 +106,14 @@ async function loadReviews(){
     card.append(title,detail);
     if(x.tipo==='EXTRA'){
       const mins=document.createElement('input');mins.type='number';mins.min='1';mins.max=String(x.datos.minutosCandidatos||0);mins.value=String(x.datos.minutosCandidatos||0);mins.setAttribute('aria-label','Minutos de tiempo extra a autorizar');card.append(mins);
-      card.append(actionButton('Aprobar minutos',async()=>decide(x,'APROBAR',mins.value)),actionButton('Rechazar',async()=>decide(x,'RECHAZAR')));
+      card.append(actionButton('Aprobar minutos',async()=>decide(x,'APROBAR',mins.value),'btn-positive'),actionButton('Rechazar',async()=>decide(x,'RECHAZAR'),'btn-negative'));
     }else if(x.tipo==='INCIDENCIA'||x.tipo==='SECUENCIA'){
-      card.append(actionButton('Marcar revisada',async()=>decide(x,'REVISADO')));
-    }else card.append(actionButton('Aprobar',async()=>decide(x,'APROBAR')),actionButton('Rechazar',async()=>decide(x,'RECHAZAR')));
+      card.append(actionButton('Marcar revisada',async()=>decide(x,'REVISADO'),'btn-info'));
+    }else card.append(actionButton('Aprobar',async()=>decide(x,'APROBAR'),'btn-positive'),actionButton('Rechazar',async()=>decide(x,'RECHAZAR'),'btn-negative'));
     list.append(card);
   });
 }
-function actionButton(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;return b;}
+function actionButton(label,fn,style){const b=document.createElement('button');b.className=style;b.textContent=label;b.onclick=fn;return b;}
 async function decide(x,decision,minutosAprobados){
   const r=await api('revisionesDecidir',{id:x.id,decision,minutosAprobados});
   if(!r.ok){$('rvst').textContent='❌ '+r.msg;return;}
