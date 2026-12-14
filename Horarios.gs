@@ -95,6 +95,11 @@ function instalarImportadorHorarios(){
   ScriptApp.newTrigger('sincronizarHorariosDrive_').timeBased().everyHours(1).create();
   Logger.log('Importación automática instalada. Carpeta: '+first.getName()+'. Escaneo cada hora.');
 }
+function desinstalarImportadorHorarios(){
+  const triggers=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='sincronizarHorariosDrive_');
+  triggers.forEach(t=>ScriptApp.deleteTrigger(t));
+  Logger.log('Importador de horarios desinstalado. Se eliminaron '+triggers.length+' disparadores; los datos existentes se conservaron.');
+}
 function horarioMesActivo_(periodo){
   const row=filaEstadoHorario_(periodo);return !!(row&&row.v[2]===true);
 }
