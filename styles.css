@@ -8,7 +8,6 @@ input,select,button,textarea{font:inherit;min-height:48px;border-radius:12px;bor
 textarea{padding:12px 14px;resize:vertical}
 button{cursor:pointer;font-weight:600}button:disabled{opacity:.4}:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 .pri{background:var(--ac);border-color:var(--ac);color:#fff}
-.tri{background:var(--tx);border-color:var(--tx);color:#fff}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;flex-wrap:wrap}
