@@ -50,6 +50,40 @@ function generarReporte(){
   st(r.ok?'✔ '+r.n+' empleados · '+r.nd+' días · generado '+Utilities.formatDate(new Date(),tz_(),'dd/MM HH:mm'):r.msg);
 }
 
+function agregarDetallesIncidencia_(notas,empleado,fecha,filas){
+  const detalles=Array.from(new Set((notas||[]).filter(note=>
+    note&&note.indexOf('RETARDO_BASE_30_MIN')<0&&!/RETARDO:\s*\d+\s*min/i.test(note))));
+  if(!detalles.length)return null;
+  const refs=[];
+  detalles.forEach(detalle=>{
+    refs.push(String(filas.length+3));
+    const tipo=/^JUSTIFICACIÓN\s+(APROBADA|PENDIENTE|RECHAZADA)/i.test(detalle)?'Justificación':'Incidencia';
+    filas.push([Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),empleado.id,empleado.nombre,empleado.asig,tipo,detalle]);
+  });
+  return {conteo:String(detalles.length),nota:'Consulta la hoja "Detalle incidencias", fila(s): '+refs.join(', ')+'.'};
+}
+
+function escribirDetalleIncidencias_(ss,filas){
+  const nombre='Detalle incidencias';let sh=ss.getSheetByName(nombre);
+  if(!filas.length){
+    if(sh){sh.clear();if(!sh.isSheetHidden())sh.hideSheet();}
+    return;
+  }
+  if(!sh)sh=ss.insertSheet(nombre);
+  if(sh.getMaxColumns()<6)sh.insertColumnsAfter(sh.getMaxColumns(),6-sh.getMaxColumns());
+  sh.getRange(1,1,1,6).breakApart();sh.clear();sh.showSheet();
+  sh.getRange(1,1,1,6).merge().setValue('Detalle de incidencias y justificaciones')
+    .setFontWeight('bold').setFontSize(14).setHorizontalAlignment('center');
+  sh.getRange(2,1,1,6).setValues([['Fecha','ID empleado','Empleado','Sucursal','Tipo','Detalle']])
+    .setFontWeight('bold').setBackground('#1F2937').setFontColor('#ffffff');
+  sh.getRange(3,1,filas.length,6).setValues(filas).setWrap(true).setVerticalAlignment('top');
+  sh.getRange(3,1,filas.length,1).setNumberFormat('dd/MM/yyyy');
+  sh.getRange(1,1,filas.length+2,6).setBorder(true,true,true,true,true,true,'#bfbfbf',SpreadsheetApp.BorderStyle.SOLID);
+  sh.setColumnWidth(1,95);sh.setColumnWidth(2,95);sh.setColumnWidth(3,170);
+  sh.setColumnWidth(4,135);sh.setColumnWidth(5,120);sh.setColumnWidth(6,420);
+  sh.setFrozenRows(2);sh.setHiddenGridlines(true);sh.autoResizeRows(3,filas.length);
+}
+
 // Dibuja el reporte en la hoja "sh" (la pestaña Reporte, o un archivo temporal para generar el PDF)
 function dibujarReporte_(sh,o){
   const ss=ss_(), k0=o.k0, k1=o.k1, sucSel=o.sucSel||'TODAS', suc=sucSel.toUpperCase(), modo=o.modo;
@@ -92,7 +126,7 @@ function dibujarReporte_(sh,o){
   // ---- 3. limpiar y dibujar encabezado ----
   sh.setFrozenRows(0); sh.setFrozenColumns(0); // quita inmovilizados de versiones anteriores: impiden combinar celdas
   const z=sh.getRange(3,1,sh.getMaxRows()-2,sh.getMaxColumns()); z.breakApart(); z.clear();
-  if(!list.length) return {ok:false,msg:'⚠️ No hay empleados para esos filtros'};
+  if(!list.length){escribirDetalleIncidencias_(sh.getParent(),[]);return {ok:false,msg:'⚠️ No hay empleados para esos filtros'};}
   if(sh.getMaxColumns()<TC) sh.insertColumnsAfter(sh.getMaxColumns(),TC-sh.getMaxColumns());
   const R0=8, ROWS_PER_EMP=11, NR=list.length*ROWS_PER_EMP; if(sh.getMaxRows()<R0+NR) sh.insertRowsAfter(sh.getMaxRows(),R0+NR-sh.getMaxRows());
   const pk=k=>{const p=k.split('-').map(Number);return {y:p[0],m:p[1],d:p[2]};}, a0=pk(k0), b0=pk(k1);
@@ -118,13 +152,14 @@ function dibujarReporte_(sh,o){
   for(let i=0;i<7;i++) sh.getRange(5,4+nd+i,3,1).merge().setBackground('#ffff00').setTextRotation(90).setWrap(true);
   sh.setRowHeights(3,2,30); sh.setRowHeights(5,1,44); sh.setRowHeights(6,2,28);
   // ---- 4. un bloque de 11 filas por empleado ----
-  const LAB=['🟢 Hora Entrada','🟡 Salida Comida','🔵 Entrada Comida','🔴 Hora Salida','🟣 Entrada tiempo extra','⚫ Salida tiempo extra','Suc. provisional :','Tiempo de Comida (min)','Horas Trabajadas x día','Retardo (min)','Incidencias / justificaciones'];
+  const LAB=['🟢 Hora Entrada','🟡 Salida Comida','🔵 Entrada Comida','🔴 Hora Salida','🟣 Entrada tiempo extra','⚫ Salida tiempo extra','Suc. provisional :','Tiempo de Comida (min)','Horas Trabajadas x día','Retardo (min)','Incidencias (ver hoja)'];
   const RB=['#ffffff','#ffffff','#ffffff','#ffffff','#ede9fe','#e5e7eb','#eeeeee','#fce4d6','#ffffff','#fde2e1','#fff2cc'];
   const fmtS=ms=>{const s=Math.round(ms/1000);return Math.floor(s/3600)+':'+('0'+Math.floor(s%3600/60)).slice(-2)+':'+('0'+s%60).slice(-2);};
   const hms=(t,j)=>{const d=new Date(t),s=Utilities.formatDate(d,tz,'H:mm:ss');return fk_(d)!==j?s+' (+1)':s;};
-  const V=[],B=[],F=[];
+  const V=[],B=[],F=[],Notes=[],detalleIncidencias=[];
   list.forEach((o,n)=>{
     const v=LAB.map(()=>Array(TC).fill('')), b=RB.map(c=>Array(TC).fill('#ffffff').map((w,i)=>i>=2&&i<3+nd?c:w)), f=LAB.map(()=>Array(TC).fill('#000000'));
+    const N=LAB.map(()=>Array(TC).fill(''));
     v[0][0]=n+1; v[0][1]=o.nombre; LAB.forEach((l,r)=>{v[r][2]=l;}); f[6].fill('#c00000');
     let ok=0,sin=0,inc=0,tot=0,retardoTotal=0;
     dias.forEach((k,c)=>{
@@ -132,7 +167,10 @@ function dibujarReporte_(sh,o){
       if(!dd||!Object.keys(dd.slots).length){
         sin++;for(let r=0;r<11;r++){b[r][col]='#e7e6e6';}
         for(let r=0;r<6;r++){v[r][col]='---';f[r][col]='#999999';}
-        if(dd&&dd.notes.length)v[10][col]=dd.notes.join(' | ');
+        if(dd&&dd.notes.length){
+          const detalle=agregarDetallesIncidencia_(dd.notes,o,k,detalleIncidencias);
+          if(detalle){v[10][col]=detalle.conteo;N[10][col]=detalle.nota;}
+        }
         return;
       }
       const T=h=>dd.slots[h]?dd.slots[h].t:0, e=T(H[0]), sc=T(H[1]), ec=T(H[2]), sa=T(H[3]);
@@ -159,17 +197,21 @@ function dibujarReporte_(sh,o){
       }else if(e){
         v[9][col]='Sin horario';f[9][col]='#999999';
       }
-      if(dd.notes&&dd.notes.length)v[10][col]=dd.notes.filter(note=>
-        note.indexOf('RETARDO_BASE_30_MIN')<0&&!/RETARDO:\s*\d+\s*min/i.test(note)).join(' | ');
+      if(dd.notes&&dd.notes.length){
+        const detalle=agregarDetallesIncidencia_(dd.notes,o,k,detalleIncidencias);
+        if(detalle){v[10][col]=detalle.conteo;N[10][col]=detalle.nota;}
+      }
     });
     const extraRegistrada=Object.keys(extrasDia[o.id]||{}).reduce((sum,j)=>sum+Number(extrasDia[o.id][j]||0),0);
     v[0][3+nd]=ok; v[0][4+nd]=sin; v[0][5+nd]=inc; v[0][6+nd]=fmtS(tot);
     v[0][7+nd]=fmtS(extraRegistrada*1000);v[0][8+nd]=fmtS((extras[o.id]||0)*60000);v[0][9+nd]=retardoTotal+' min';
-    v.forEach(x=>V.push(x)); b.forEach(x=>B.push(x)); f.forEach(x=>F.push(x));
+    v.forEach(x=>V.push(x)); b.forEach(x=>B.push(x)); f.forEach(x=>F.push(x));N.forEach(x=>Notes.push(x));
   });
+  escribirDetalleIncidencias_(sh.getParent(),detalleIncidencias);
   sh.getRange(R0,4,NR,nd).setNumberFormat('@'); sh.getRange(R0,4+nd,NR,7).setNumberFormat('@');
   const body=sh.getRange(R0,1,NR,TC);
   body.setValues(V).setBackgrounds(B).setFontColors(F).setFontSize(10).setVerticalAlignment('middle').setHorizontalAlignment('center');
+  body.setNotes(Notes);
   sh.getRange(R0,3,NR,1).setHorizontalAlignment('left');
   sh.setRowHeights(R0,NR,20);
   sh.getRange(5,1,3+NR,TC).setBorder(true,true,true,true,true,true,'#bfbfbf',SpreadsheetApp.BorderStyle.SOLID);

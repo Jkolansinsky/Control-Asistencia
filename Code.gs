@@ -123,6 +123,10 @@ function hojaTurnos_(){
 }
 function horaTxt_(v){
   if(v instanceof Date) return Utilities.formatDate(v,tz_(),'HH:mm');
+  if(typeof v==='number'&&isFinite(v)){
+    const minutos=v>=0&&v<1?Math.round(v*1440):Number.isInteger(v)&&v>=0&&v<24?v*60:null;
+    if(minutos!=null){const normal=((minutos%1440)+1440)%1440;return ('0'+Math.floor(normal/60)).slice(-2)+':'+('0'+normal%60).slice(-2);}
+  }
   const s=String(v||'').trim(); return /^\d{1,2}:\d{2}$/.test(s)?('0'+s).slice(-5):s;
 }
 function lunesSemanaA_(fecha){
@@ -885,7 +889,7 @@ function horariosEmpleadosPorEmpleado_(){
   const rows=sh.getRange(2,1,sh.getLastRow()-1,HORARIOS_EMPLEADO_HEADERS.length).getValues();
   rows.forEach((row,i)=>{
     const id=String(row[0]||'').trim().toUpperCase(),desde=fk_(row[3]);
-    const entrada=String(row[1]||'').trim(),salida=String(row[2]||'').trim();
+    const entrada=horaTxt_(row[1]),salida=horaTxt_(row[2]);
     if(!id||!fechaISOValida_(desde)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(entrada)||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(salida)||entrada===salida)
       throw new Error('Horario inválido en HorariosEmpleados, fila '+(i+2)+'.');
@@ -982,7 +986,7 @@ function reportePdf_(r,p){
     const res=dibujarReporte_(sh,{k0:r.ini,k1:r.fin,sucSel,modo,pdf:true});
     if(!res.ok) throw new ApiError('EMPTY',res.msg.replace('⚠️ ',''));
     SpreadsheetApp.flush();
-    const url='https://docs.google.com/spreadsheets/d/'+tmp.getId()+'/export?format=pdf&size=letter&portrait=false&fitw=true&gridlines=false&sheetnames=false&printtitle=false&pagenumbers=true&top_margin=0.3&bottom_margin=0.3&left_margin=0.3&right_margin=0.3&gid='+sh.getSheetId();
+    const url='https://docs.google.com/spreadsheets/d/'+tmp.getId()+'/export?format=pdf&size=letter&portrait=false&fitw=true&gridlines=false&sheetnames=false&printtitle=false&pagenumbers=true&top_margin=0.3&bottom_margin=0.3&left_margin=0.3&right_margin=0.3';
     let resp, n=0; // reintenta si Google responde con límite de uso o error temporal
     do{ resp=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true}); if(resp.getResponseCode()===200) break; Utilities.sleep(1500*(++n)); }while(n<3);
     if(resp.getResponseCode()!==200) throw new Error('Google respondió '+resp.getResponseCode()+' al exportar');
