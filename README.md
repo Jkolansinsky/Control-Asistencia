@@ -17,7 +17,7 @@ El respaldo diario se guarda en la carpeta `Respaldos_Control_Asistencia` junto 
 2. Publica todo el contenido de esta carpeta en GitHub Pages, incluidas `face-api.js` y `models/`.
 3. Activa cada dispositivo con internet y espera a que se descarguen los recursos antes de probar sin conexión.
 4. No necesitas cargar turnos para la operación nueva. El empleado registra entrada, comida, salida normal y, si corresponde, entrada y salida de tiempo extra.
-5. Desde `reporte.html`, administradores y gerentes pueden revisar tiempo extra registrado, justificaciones, incidencias, marcas offline y solicitudes de corrección. En `admin.html`, ambos roles pueden consultar el seguimiento de revisiones por sucursal en modo de solo lectura; gerentes quedan limitados a su sucursal.
+5. Después de que la cámara identifica al empleado, este puede solicitar en `index.html` agregar una checada omitida o corregir una marca existente. Gerentes y administradores revisan y aprueban o rechazan la solicitud desde `reporte.html`. El sistema bloquea la resolución con el mismo identificador de solicitante; como el empleado se identifica por ID y el gerente por usuario, no puede detectar si una misma persona usa ambas identidades distintas. En `admin.html`, ambos roles pueden consultar el seguimiento por sucursal en modo de solo lectura; gerentes quedan limitados a su sucursal.
 
 ## Operación sin turnos
 
@@ -27,6 +27,8 @@ La entrada se compara con el límite anterior de media hora (`:00` o `:30`), con
 
 El empleado también puede enviar una justificación asociada a una fecha y, opcionalmente, a una marca. RH/Admin puede aprobarla o rechazarla; el estado y el motivo aparecen en el reporte.
 
+Para pedir un ajuste, el empleado abre `Solicitar ajuste de asistencia` después del reconocimiento facial, elige agregar una checada omitida o corregir una existente, captura la fecha/hora correcta y explica el motivo. Para reemplazar una marca, busca sus checadas de la fecha original y selecciona cuál desea corregir; no necesita conocer el ID interno de la operación. La solicitud no cambia los registros hasta que un gerente o administrador la apruebe. Las solicitudes y sus decisiones se conservan en `Revisiones` y `Auditoria`.
+
 Las pestañas `Turnos` y `Horario semanal` ya no se necesitan en la operación actual; puedes eliminarlas y la aplicación ya no las recrea al guardar empleados o ejecutar la configuración inicial. Los datos/archivos de horarios mensuales tampoco se usan para estos cálculos. No hace falta configurar o importar horarios.
 
 `Revisiones` y `Auditoria` no son pestañas viejas: son necesarias para el flujo actual. La aplicación puede recrearlas si faltan, pero una pestaña recreada empieza vacía; no las elimines si necesitas conservar solicitudes, decisiones o el historial de auditoría.
@@ -35,4 +37,4 @@ Las pestañas `Turnos` y `Horario semanal` ya no se necesitan en la operación a
 
 La configuración semanal y el importador mensual pertenecían al flujo anterior basado en turnos. No ejecutes `prepararHorarioSemanal()` ni `instalarImportadorHorarios()` para la operación actual. Las hojas de horario existentes se pueden quitar; `Revisiones` y `Auditoria` deben mantenerse.
 
-Las correcciones aprobadas conservan la solicitud y el registro original en `Revisiones`/`Auditoria`; las anulaciones se excluyen de los reportes sin borrar la fila fuente. No se calcula pago de nómina.
+Los ajustes aprobados conservan la solicitud y el registro original en `Revisiones`/`Auditoria`; al reemplazar una marca, la original se excluye de los reportes sin borrar la fila fuente. No se calcula pago de nómina.

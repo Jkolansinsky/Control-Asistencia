@@ -29,12 +29,13 @@ function doPost(e){
     if(a==='revisionesList') return out_(Object.assign({ok:true},revisionesList_(tok_(r.token,'rep'))));
     if(a==='auditoriaSeguimiento') return out_(Object.assign({ok:true},auditoriaSeguimiento_(tok_(r.token,'rep'))));
     if(a==='revisionesDecidir') return out_(Object.assign({ok:true},revisionesDecidir_(r,tok_(r.token,'rep'))));
-    if(a==='solicitarCorreccion') return out_(Object.assign({ok:true},solicitarCorreccion_(r,tok_(r.token,'rep'))));
     const lic=tok_(r.token,'dev'); let res;
     switch(a){
       case 'bootstrap': res=bootstrap_(r); break;
       case 'registrar': res=registrar_(r,lic); break;
       case 'solicitarJustificacion': res=solicitarJustificacion_(r,lic); break;
+      case 'marcasAjusteFecha': res=marcasAjusteFecha_(r); break;
+      case 'solicitarAjusteAsistencia': res=solicitarAjusteAsistencia_(r); break;
       case 'adminLogin': res=adminLogin_(r,lic); break;
       case 'guardarEmpleado': {
         const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
@@ -373,7 +374,7 @@ function revisionesList_(p){
     let datos={};try{datos=JSON.parse(String(v[11]||'{}'));}catch(e){}
     const fecha=v[5] instanceof Date?Utilities.formatDate(v[5],tz_(),'yyyy-MM-dd'):String(v[5]||'');
     const hora=v[6] instanceof Date?Utilities.formatDate(v[6],tz_(),'HH:mm:ss'):String(v[6]||'');
-    out.push({id:String(v[0]),tipo:String(v[1]),creado:hh_(v[2]),empleado:String(v[3]),sucursal:String(v[4]),fecha,hora,marca:String(v[7]),motivo:String(v[9]),opId:String(v[10]),datos});
+    out.push({id:String(v[0]),tipo:String(v[1]),creado:hh_(v[2]),empleado:String(v[3]),sucursal:String(v[4]),fecha,hora,marca:String(v[7]),motivo:String(v[9]),opId:String(v[10]),solicitadoPor:String(v[12]||''),datos});
   });
   return {revisiones:out.slice(-200).reverse()};
 }
@@ -408,19 +409,61 @@ function estadoSistema_(p){
     estadoRespaldo:PropertiesService.getScriptProperties().getProperty('BACKUP_STATUS')||'Sin ejecutar',
     ultimoArchivo:PropertiesService.getScriptProperties().getProperty('ARCH_ULTIMO')||'Sin archivar aún'};
 }
-function solicitarCorreccion_(r,p){
-  if(p.rol!=='admin'&&p.rol!=='gerente') throw new ApiError('AUTH_ADMIN','Sin permiso para solicitar correcciones.');
-  const id=String(r.id||'').trim().toUpperCase(), fecha=String(r.fecha||''), hora=String(r.hora||''), marca=String(r.marca||''), accion=String(r.accion||'AGREGAR');
-  if(!/^[A-Z0-9]{3,12}$/.test(id)||!fechaISOValida_(fecha)||!String(r.motivo||'').trim()) throw new ApiError('BAD','Captura empleado, fecha válida y motivo.');
-  if(accion!=='ANULAR'&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)||CFG.HORARIOS.concat(CFG.MARCAS_EXTRA).indexOf(marca)<0)) throw new ApiError('BAD','Captura una hora y tipo de marca válidos.');
-  const emp=sucPermitida_(p,id), datos={accion,fecha,hora,marca,opId:String(r.opId||'').trim(),fechaOriginal:String(r.fechaOriginal||'')};
-  if((accion==='ANULAR'||accion==='REEMPLAZAR')&&!datos.opId) throw new ApiError('BAD','Indica el ID de operación que se corregirá.');
-  if((accion==='ANULAR'||accion==='REEMPLAZAR')&&!fechaISOValida_(datos.fechaOriginal)) throw new ApiError('BAD','Indica una fecha original válida para la marca.');
-  if(accion!=='AGREGAR'&&accion!=='ANULAR'&&accion!=='REEMPLAZAR') throw new ApiError('BAD','Tipo de corrección inválido.');
-  if(accion!=='ANULAR'&&Utilities.parseDate(fecha+' '+hora,tz_(),'yyyy-MM-dd HH:mm')>new Date()) throw new ApiError('BAD','La corrección no puede estar en el futuro.');
-  const rev=nuevaRevision_({tipo:'CORRECCION',id,sucursal:emp.s,fecha,hora,marca,motivo:String(r.motivo).trim(),opId:datos.opId,datos,solicitadoPor:p.u});
-  audit_(p.u,'SOLICITAR_CORRECCION',id,datos.opId,JSON.stringify({revision:rev,accion}));
+function marcasAjusteFecha_(r){
+  const id=String(r.id||'').trim().toUpperCase(),fecha=String(r.fecha||'');
+  if(!/^[A-Z0-9]{3,12}$/.test(id)||!fechaISOValida_(fecha))throw new ApiError('BAD','Selecciona una fecha válida.');
+  const emp=empMap_()[id];
+  if(!emp||!emp.a)throw new ApiError('NO_EMP','El empleado no existe o está dado de baja.');
+  if(fecha>fk_(new Date()))throw new ApiError('BAD','La fecha no puede ser futura.');
+  const marcas=leerRegistros_(fecha,fecha).filter(x=>
+    String(x[0]).trim().toUpperCase()===id&&fk_(x[6])===fecha&&String(x[12]||'')
+  ).map(x=>({
+    opId:String(x[12]),marca:String(x[3]||''),
+    hora:x[1] instanceof Date?Utilities.formatDate(x[1],tz_(),'HH:mm'):String(x[7]||'').slice(0,5)
+  })).sort((a,b)=>a.hora.localeCompare(b.hora));
+  return {marcas};
+}
+function solicitarAjusteAsistencia_(r){
+  const id=String(r.id||'').trim().toUpperCase(),accion=String(r.accion||''),
+    fecha=String(r.fecha||''),hora=String(r.hora||''),marca=String(r.marca||''),
+    motivo=String(r.motivo||'').trim(),requestId=String(r.requestId||'').trim();
+  if(!/^[A-Z0-9]{3,12}$/.test(id)||!fechaISOValida_(fecha)||!motivo||motivo.length>1000)
+    throw new ApiError('BAD','Captura una fecha válida y explica el ajuste en hasta 1000 caracteres.');
+  if(accion!=='AGREGAR'&&accion!=='REEMPLAZAR')throw new ApiError('BAD','Tipo de ajuste inválido.');
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)||CFG.HORARIOS.concat(CFG.MARCAS_EXTRA).indexOf(marca)<0)
+    throw new ApiError('BAD','Captura una hora y tipo de marca válidos.');
+  if(!/^[A-Za-z0-9-]{8,64}$/.test(requestId))throw new ApiError('BAD','No se pudo identificar la solicitud. Intenta de nuevo.');
+  if(fecha>fk_(new Date())||Utilities.parseDate(fecha+' '+hora,tz_(),'yyyy-MM-dd HH:mm')>new Date())
+    throw new ApiError('BAD','El ajuste no puede ser de una fecha u hora futura.');
+  const emp=empMap_()[id];
+  if(!emp||!emp.a)throw new ApiError('NO_EMP','El empleado no existe o está dado de baja.');
+  if(revisionExiste_('AJUSTE_ASISTENCIA',requestId))return {id:requestId,repetida:true};
+
+  const datos={accion,id,fecha,hora,marca,requestId,solicitadoPor:emp.n};
+  if(accion==='REEMPLAZAR'){
+    const opId=String(r.opIdOriginal||'').trim(),fechaOriginal=String(r.fechaOriginal||'');
+    if(!opId||!fechaISOValida_(fechaOriginal))throw new ApiError('BAD','Selecciona la marca original que quieres reemplazar.');
+    if(fechaOriginal>fk_(new Date()))throw new ApiError('BAD','La fecha original no puede ser futura.');
+    if(opsAnuladas_()[opId])throw new ApiError('BAD','Esa marca ya fue reemplazada y no se puede volver a solicitar.');
+    const original=buscarRegistroOp_(opId,fechaOriginal);
+    if(!original||String(original.data[0]).trim().toUpperCase()!==id||
+      fk_(original.data[6])!==fechaOriginal||!CFG.HORARIOS.concat(CFG.MARCAS_EXTRA).includes(String(original.data[3])))
+      throw new ApiError('BAD','No se encontró esa marca original para el empleado y la fecha elegidos.');
+    if(ajustePendienteParaMarca_(opId))throw new ApiError('BAD','Ya hay un ajuste pendiente para esa marca.');
+    datos.opId=opId;datos.fechaOriginal=fechaOriginal;datos.marcaOriginal=String(original.data[3]);
+  }
+  const rev=nuevaRevision_({tipo:'AJUSTE_ASISTENCIA',id,sucursal:emp.s,fecha,hora,marca,
+    motivo,opId:requestId,datos,solicitadoPor:id});
+  audit_(emp.n,'SOLICITAR_AJUSTE_ASISTENCIA',id,requestId,JSON.stringify({revision:rev,accion}));
   return {id:rev};
+}
+function ajustePendienteParaMarca_(opId){
+  const sh=ss_().getSheetByName('Revisiones'),last=sh?sh.getLastRow():0;
+  if(last<2)return false;
+  return sh.getRange(2,1,last-1,REV_HEADERS.length).getValues().some(x=>{
+    if((String(x[1])!=='AJUSTE_ASISTENCIA'&&String(x[1])!=='CORRECCION')||String(x[8])!=='PENDIENTE')return false;
+    try{return String(JSON.parse(String(x[11]||'{}')).opId||'')===opId;}catch(e){return false;}
+  });
 }
 function buscarRegistroOp_(opId,fecha){
   if(!opId)return null;
@@ -438,7 +481,7 @@ function opsAnuladas_(){
   const sh=ss_().getSheetByName('Revisiones'),last=sh?sh.getLastRow():0,out={};
   if(last<2)return out;
   sh.getRange(2,1,last-1,REV_HEADERS.length).getValues().forEach(x=>{
-    if(String(x[1])!=='CORRECCION'||String(x[8])!=='APROBADA')return;
+    if((String(x[1])!=='CORRECCION'&&String(x[1])!=='AJUSTE_ASISTENCIA')||String(x[8])!=='APROBADA')return;
     try{const d=JSON.parse(String(x[11]||'{}'));if((d.accion==='ANULAR'||d.accion==='REEMPLAZAR')&&d.opId)out[String(d.opId)]=true;}catch(e){}
   });
   return out;
@@ -538,7 +581,7 @@ function crearRevisionExtraDesdeRegistros_(id,fecha){
   });
 }
 function aplicarCorreccion_(rev,p,datos){
-  const accion=datos.accion,id=String(datos.id||'').toUpperCase();
+  const accion=datos.accion,id=String(datos.id||rev.v[3]||'').toUpperCase();
   if(accion==='ANULAR'||accion==='REEMPLAZAR'){
     if(opsAnuladas_()[String(datos.opId)])throw new ApiError('BAD','La marca original ya fue anulada o reemplazada.');
     const original=buscarRegistroOp_(datos.opId,datos.fechaOriginal||datos.fecha);
@@ -546,8 +589,10 @@ function aplicarCorreccion_(rev,p,datos){
     datos.marcaOriginal=String(original.data[3]);datos.fechaOriginal=fk_(original.data[6]);
   }
   if(accion==='AGREGAR'||accion==='REEMPLAZAR'){
-    const opId='CORR-'+rev.v[0];
-    insertarMarcaAprobada_({id,horario:datos.marca,fecha:datos.fecha,hora:datos.hora,opId},p.u,'correccion_aprobada','Corrección aprobada: '+rev.v[0]);
+    const nuevoAjuste=String(rev.v[1])==='AJUSTE_ASISTENCIA';
+    const opId=(nuevoAjuste?'AJUSTE-':'CORR-')+rev.v[0];
+    insertarMarcaAprobada_({id,horario:datos.marca,fecha:datos.fecha,hora:datos.hora,opId},p.u,
+      nuevoAjuste?'ajuste_aprobado':'correccion_aprobada',(nuevoAjuste?'Ajuste':'Corrección')+' aprobado: '+rev.v[0]);
   }
 }
 function revisionesDecidir_(r,p){
@@ -557,13 +602,16 @@ function revisionesDecidir_(r,p){
   const rev=filaRevision_(String(r.id||''));if(!rev||String(rev.v[8])!=='PENDIENTE')throw new ApiError('BAD','La revisión ya no está pendiente.');
   if(p.rol==='gerente'&&String(rev.v[4]).toUpperCase()!==String(p.suc).toUpperCase())throw new ApiError('AUTH_ADMIN','Sin permiso para esta sucursal.');
   const tipo=String(rev.v[1]),decision=String(r.decision||'');
+  const solicitante=String(rev.v[12]||'').trim().toLowerCase();
+  if((tipo==='CORRECCION'||tipo==='AJUSTE_ASISTENCIA')&&solicitante===String(p.u||'').trim().toLowerCase())
+    throw new ApiError('AUTH_ADMIN','La solicitud debe revisarla otra persona autorizada.');
   if(tipo==='SECUENCIA'||tipo==='INCIDENCIA'){
     if(decision!=='REVISADO'&&decision!=='RECHAZAR')throw new ApiError('BAD','Decisión inválida.');
   }else if(decision!=='APROBAR'&&decision!=='RECHAZAR')throw new ApiError('BAD','Decisión inválida.');
   let datos={};try{datos=JSON.parse(String(rev.v[11]||'{}'));}catch(e){throw new ApiError('BAD','Datos de revisión inválidos.');}
   if(decision==='APROBAR'){
     if(tipo==='OFFLINE')insertarMarcaAprobada_(datos,p.u,'offline_revisado','Aprobada revisión '+rev.v[0]);
-    if(tipo==='CORRECCION')aplicarCorreccion_(rev,p,datos);
+    if(tipo==='CORRECCION'||tipo==='AJUSTE_ASISTENCIA')aplicarCorreccion_(rev,p,datos);
     if(tipo==='EXTRA'){
       const max=Number(datos.minutosCandidatos)||0,mins=Number(r.minutosAprobados==null?max:r.minutosAprobados);
       if(!Number.isInteger(mins)||mins<1||mins>max)throw new ApiError('BAD','Los minutos autorizados deben estar entre 1 y '+max+'.');

@@ -17,7 +17,17 @@
 <label>Fecha <input id="justDate" type="date"></label>
 <label>Marca relacionada <select id="justMark"><option value="">General del día</option><option>Hora Entrada</option><option>Salida Comida</option><option>Entrada Comida</option><option>Hora Salida</option><option>Entrada Tiempo Extra</option><option>Salida Tiempo Extra</option></select></label>
 <textarea id="justReason" rows="3" maxlength="1000" placeholder="Escribe el motivo"></textarea>
-<button id="sendJust" class="btn-positive">Enviar a RH</button><button id="cancelJust" class="btn-neutral">Cancelar</button><p id="justMsg" role="status"></p></div></div></main></div>
+<button id="sendJust" class="btn-positive">Enviar a RH</button><button id="cancelJust" class="btn-neutral">Cancelar</button><p id="justMsg" role="status"></p></div>
+<div class="card" id="adjustBox" hidden><h3>Solicitar ajuste de asistencia</h3>
+<p>Usa esta opción si olvidaste una checada o necesitas corregir una marca. El cambio solo se aplicará cuando lo apruebe un gerente o administrador.</p>
+<label>¿Qué necesitas hacer? <select id="adjustAction"><option value="AGREGAR">Agregar una checada que olvidé</option><option value="REEMPLAZAR">Corregir una checada registrada</option></select></label>
+<label>Fecha correcta <input id="adjustDate" type="date"></label>
+<div class="row"><label>Hora correcta <input id="adjustTime" type="time"></label><label>Tipo de checada <select id="adjustMark"><option>Hora Entrada</option><option>Salida Comida</option><option>Entrada Comida</option><option>Hora Salida</option><option>Entrada Tiempo Extra</option><option>Salida Tiempo Extra</option></select></label></div>
+<div id="originalMarkFields" hidden><label>Fecha de la checada registrada <input id="originalDate" type="date"></label>
+<button id="findOriginalMarks" class="btn-info">Buscar mis checadas de esa fecha</button>
+<label>Checada que necesito corregir <select id="originalMark"><option value="">Primero busca las checadas</option></select></label></div>
+<label>Explica el motivo <textarea id="adjustReason" rows="3" maxlength="1000" placeholder="Por ejemplo: olvidé registrar mi entrada al regresar de comer"></textarea></label>
+<button id="sendAdjustment" class="btn-positive">Enviar solicitud</button><button id="cancelAdjustment" class="btn-neutral">Cancelar</button><p id="adjustMsg" role="status"></p></div></div></main></div>
 <script type="module">
 import {CFG,kv,login,sync,enviar,call,vaciarCola,pendientes,loadFace,describe,landmarks,yaw,match,hav,watchGPS,hoyKey} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -85,10 +95,10 @@ async function reto(emp){
   }
   $('cam').className='cam er';msg('No se pudo verificar','Mira de frente a la cámara e intenta de nuevo');await sleep(2500);reset();return null;
 }
-function reset(){clearTimeout(timer);$('types').hidden=true;$('cam').className='cam scan';last=null;streak=0;miss=0;msg('Acércate a la cámara','Mira de frente');state='scan';}
+function reset(){clearTimeout(timer);$('types').hidden=true;$('justBox').hidden=true;$('adjustBox').hidden=true;$('cam').className='cam scan';last=null;streak=0;miss=0;msg('Acércate a la cámara','Mira de frente');state='scan';}
 async function reconocido(emp,conf){
   state='pick';$('cam').className='cam ok';navigator.vibrate?.(60);
-  selectedEmp=emp;selectedConf=conf;$('justBox').hidden=true;
+  selectedEmp=emp;selectedConf=conf;$('justBox').hidden=true;$('adjustBox').hidden=true;
   const hecho=done(emp.id),sug=hecho.includes('Entrada Tiempo Extra')?TIPOS[5]:
     hecho.includes('Hora Salida')?TIPOS[4]:TIPOS.find(t=>!hecho.includes(t[0])),box=$('types');box.innerHTML='';
   TIPOS.forEach(([val,lab])=>{
@@ -102,6 +112,7 @@ async function reconocido(emp,conf){
     if(sug&&sug[0]===val)b.classList.add('sug');b.onclick=()=>registrar(emp,val,conf);box.appendChild(b);
   });
   const just=document.createElement('button');just.className='btn-info';just.textContent='📝 Enviar justificación a RH';just.onclick=abrirJustificacion;box.appendChild(just);
+  const adjust=document.createElement('button');adjust.className='btn-info';adjust.textContent='📋 Solicitar ajuste de asistencia';adjust.onclick=abrirAjuste;box.appendChild(adjust);
   box.hidden=false;
   const g=gps&&Date.now()-gps.t<120000?gps:null;
   const q=g?sucs.map(s=>({s,d:hav(g.lat,g.lng,s.lat,s.lng)})).sort((a,b)=>a.d-b.d)[0]:null;
@@ -113,6 +124,28 @@ function abrirJustificacion(){
   if(state!=='pick')return;clearTimeout(timer);state='just';$('types').hidden=true;$('justBox').hidden=false;
   $('justDate').value=hoyKey();$('justMark').value='';$('justReason').value='';$('justMsg').textContent='';
 }
+function abrirAjuste(){
+  if(state!=='pick'||!selectedEmp)return;clearTimeout(timer);state='adjust';$('types').hidden=true;$('justBox').hidden=true;$('adjustBox').hidden=false;
+  const today=hoyKey();$('adjustAction').value='AGREGAR';$('adjustDate').value=today;$('adjustDate').max=today;
+  $('adjustTime').value='';$('adjustMark').value='Hora Entrada';$('originalDate').value=today;$('originalDate').max=today;
+  $('originalMark').replaceChildren(new Option('Primero busca las checadas',''));$('adjustReason').value='';$('adjustMsg').textContent='';
+  updateAdjustmentFields();
+}
+function updateAdjustmentFields(){
+  const replacing=$('adjustAction').value==='REEMPLAZAR';
+  $('originalMarkFields').hidden=!replacing;
+  $('adjustTime').parentElement.hidden=false;$('adjustMark').parentElement.hidden=false;
+}
+async function findOriginalMarks(){
+  if(state!=='adjust'||!selectedEmp)return;
+  const button=$('findOriginalMarks'),select=$('originalMark'),fecha=$('originalDate').value;
+  button.disabled=true;$('adjustMsg').textContent='Buscando checadas…';
+  const r=await call('marcasAjusteFecha',{id:selectedEmp.id,fecha});
+  button.disabled=false;select.replaceChildren(new Option('Selecciona una checada',''));
+  if(!r.ok){$('adjustMsg').textContent='❌ '+(r.msg||'No se pudieron buscar las checadas.');return;}
+  (r.marcas||[]).forEach(m=>select.add(new Option(m.marca+' · '+m.hora,m.opId)));
+  $('adjustMsg').textContent=r.marcas&&r.marcas.length?'Selecciona la checada que quieres corregir.':'No se encontraron checadas corregibles para esa fecha.';
+}
 $('cancelJust').onclick=()=>{if(state!=='just')return;$('justBox').hidden=true;state='pick';reconocido(selectedEmp,selectedConf);};
 $('sendJust').onclick=async()=>{
   if(state!=='just'||!selectedEmp)return;
@@ -122,6 +155,27 @@ $('sendJust').onclick=async()=>{
   button.disabled=false;
   if(!r.ok){$('justMsg').textContent='❌ '+(r.msg||'No se pudo enviar.');return;}
   $('justMsg').textContent='✅ Justificación enviada; RH la revisará.';state='done';await sleep(2500);$('justBox').hidden=true;reset();
+};
+$('adjustAction').onchange=updateAdjustmentFields;
+$('findOriginalMarks').onclick=findOriginalMarks;
+$('originalDate').onchange=()=>{$('originalMark').replaceChildren(new Option('Primero busca las checadas',''));$('adjustMsg').textContent='';};
+$('cancelAdjustment').onclick=()=>{if(state!=='adjust')return;$('adjustBox').hidden=true;state='pick';reconocido(selectedEmp,selectedConf);};
+$('sendAdjustment').onclick=async()=>{
+  if(state!=='adjust'||!selectedEmp)return;
+  const button=$('sendAdjustment'),motivo=$('adjustReason').value.trim(),accion=$('adjustAction').value;
+  if(!motivo){$('adjustMsg').textContent='Explica el motivo de la solicitud.';return;}
+  if(accion==='REEMPLAZAR'&&!$('originalMark').value){$('adjustMsg').textContent='Busca y selecciona la checada que quieres corregir.';return;}
+  button.disabled=true;$('adjustMsg').textContent='Enviando solicitud…';
+  const r=await call('solicitarAjusteAsistencia',{
+    id:selectedEmp.id,accion,fecha:$('adjustDate').value,hora:$('adjustTime').value,marca:$('adjustMark').value,
+    opIdOriginal:accion==='REEMPLAZAR'?
+      $('originalMark').value:'',fechaOriginal:accion==='REEMPLAZAR'?
+      $('originalDate').value:'',motivo,requestId:crypto.randomUUID()
+  });
+  button.disabled=false;
+  if(!r.ok){$('adjustMsg').textContent='❌ '+(r.msg||'No se pudo enviar la solicitud.');return;}
+  $('adjustMsg').textContent='✅ Solicitud enviada. Un gerente o administrador deberá revisarla.';
+  state='done';await sleep(3000);$('adjustBox').hidden=true;reset();
 };
 async function registrar(emp,horario,conf){
   if(state!=='pick')return;state='send';clearTimeout(timer);$('types').hidden=true;msg('Registrando…');

@@ -94,7 +94,9 @@ async function loadFollow(){
       const status=estadoRevision(x),card=document.createElement('article');
       card.className='audit-item '+status.clase;
       const top=document.createElement('div');top.className='audit-item-head';
-      const title=document.createElement('strong');title.textContent=(x.tipo||'Revisión')+' · '+(x.empleado||'Sin ID');
+      const tipo=x.tipo==='AJUSTE_ASISTENCIA'||x.tipo==='CORRECCION'?'Ajuste de asistencia':
+        x.tipo==='JUSTIFICACION'?'Justificación del empleado':x.tipo||'Revisión';
+      const title=document.createElement('strong');title.textContent=tipo+' · '+(x.empleado||'Sin ID');
       const badge=document.createElement('span');badge.className='audit-status';badge.textContent=status.label;
       top.append(title,badge);card.append(top);
       const info=document.createElement('p');
