@@ -390,15 +390,17 @@ function auditoriaSeguimiento_(p){
   if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para consultar el seguimiento.');
   const sh=hojaRevisiones_(),last=sh.getLastRow();
   if(last<2)return {revisiones:[],total:0,limite:500};
-  const rows=sh.getRange(2,1,last-1,REV_HEADERS.length).getValues(),out=[];
+  const rows=sh.getRange(2,1,last-1,REV_HEADERS.length).getValues(),out=[],hoy=fk_(new Date());
   rows.forEach(v=>{
     const sucursal=String(v[4]||'').trim();
     if(p.rol==='gerente'&&sucursal.toUpperCase()!==String(p.suc||'').trim().toUpperCase())return;
+    const estado=String(v[8]||'PENDIENTE');
+    if(['APROBADA','RECHAZADA','REVISADA'].indexOf(estado)>=0&&fk_(v[14])!==hoy)return;
     out.push({
       id:String(v[0]||''),tipo:String(v[1]||''),creado:v[2] instanceof Date?Utilities.formatDate(v[2],tz_(),'dd/MM/yyyy HH:mm'):String(v[2]||''),
       empleado:String(v[3]||''),sucursal,fecha:v[5] instanceof Date?fk_(v[5]):String(v[5]||''),
       hora:v[6] instanceof Date?Utilities.formatDate(v[6],tz_(),'HH:mm:ss'):String(v[6]||''),
-      marca:String(v[7]||''),estado:String(v[8]||'PENDIENTE'),motivo:String(v[9]||''),
+      marca:String(v[7]||''),estado,motivo:String(v[9]||''),
       solicitadoPor:String(v[12]||''),revisadoPor:String(v[13]||''),
       revisado:v[14] instanceof Date?Utilities.formatDate(v[14],tz_(),'dd/MM/yyyy HH:mm'):String(v[14]||''),
       notaRevision:String(v[15]||'')

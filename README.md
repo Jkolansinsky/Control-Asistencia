@@ -34,7 +34,7 @@ Para pedir un ajuste, el empleado abre `Solicitar ajuste de asistencia` después
 
 Las pestañas `Turnos` y `Horario semanal` y los archivos de horarios mensuales ya no se usan para calcular retardos. No hace falta configurar ni importar esos horarios antiguos. La nueva hoja `HorariosEmpleados` se crea automáticamente al guardar el primer horario y conserva su historial de vigencias; no la elimines.
 
-`Revisiones` y `Auditoria` no son pestañas viejas: son necesarias para el flujo actual. La aplicación puede recrearlas si faltan, pero una pestaña recreada empieza vacía; no las elimines si necesitas conservar solicitudes, decisiones o el historial de auditoría.
+`Revisiones` y `Auditoria` no son pestañas viejas: son necesarias para el flujo actual. En el seguimiento de `admin.html`, las solicitudes pendientes permanecen visibles y las aprobadas, rechazadas o revisadas solo se muestran durante el día en que se atendieron. El historial completo se conserva en las hojas. La aplicación puede recrearlas si faltan, pero una pestaña recreada empieza vacía; no las elimines si necesitas conservar solicitudes, decisiones o el historial de auditoría.
 
 ## Horarios anteriores
 
