@@ -5,18 +5,36 @@
 <script src="face-api.js"></script>
 </head><body>
 <section id="lg" class="screen"><div class="card"><h2>Administración</h2>
-<p>Administradores y gerentes pueden consultar el seguimiento. La edición de empleados requiere una licencia de administración activa en este dispositivo.</p>
+<p>Administradores y gerentes pueden consultar el seguimiento y administrar horarios de su alcance. La edición de empleados requiere una licencia de administración activa en este dispositivo.</p>
 <input id="u" placeholder="Usuario" autocomplete="username"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
 <button id="go" class="btn-info">Entrar</button><p id="lm" role="status"></p><a href="index.html">← Volver al registro</a></div></section>
 <div id="ad" hidden style="max-width:640px;margin:0 auto;padding:16px;display:grid;gap:14px">
 <div class="card" id="staffPanel" hidden><h3>Alta o edición de empleado</h3>
 <div class="row"><input id="id" placeholder="ID (3-12)" maxlength="12" autocapitalize="characters"><select id="st"><option>Alta</option><option>Baja</option></select></div>
 <input id="nom" placeholder="Nombre completo"><div class="row"><select id="suc"></select><input id="pue" placeholder="Puesto"></div>
+<h4>Horario del empleado</h4><p>Entrada y salida son obligatorias al dar de alta. Los cambios se aplican desde la fecha indicada.</p>
+<div class="row"><label>Entrada <input id="horarioEntrada" type="time"></label><label>Salida <input id="horarioSalida" type="time"></label></div>
+<label>Vigente desde <input id="horarioVigenteDesde" type="date"></label>
 <div class="cam" style="height:280px"><video id="v" playsinline muted autoplay></video></div>
 <button id="cap" class="btn-info">📸 Capturar rostro (3 tomas)</button>
 <label>o subir una foto (no se guarda): <input id="fil" type="file" accept="image/*"></label>
 <label><input type="checkbox" id="cons" style="min-height:auto"> El empleado firmó el consentimiento expreso por escrito (<a href="aviso.html" target="_blank">ver formato</a>)</label>
 <button id="sav" class="btn-positive">Guardar empleado</button><p id="am" role="status"></p></div>
+<button id="openSchedules" class="btn-info">Administrar horarios</button>
+<section class="card" id="schedulePanel" hidden>
+<h3>Horarios por sucursal</h3>
+<p>Los cambios conservan el historial. El horario nuevo se aplica desde la fecha indicada; la tolerancia de entrada es de 10 minutos.</p>
+<button id="refreshSchedules" class="btn-info">Actualizar empleados</button>
+<button id="closeSchedules" class="btn-neutral">Cerrar</button>
+<p id="scheduleStatus" role="status"></p><div id="scheduleList" class="audit-groups"></div>
+<div id="scheduleEditor" hidden>
+<h4 id="scheduleEmployee"></h4>
+<div class="row"><label>Entrada <input id="editEntry" type="time"></label><label>Salida <input id="editExit" type="time"></label></div>
+<label>Vigente desde <input id="editEffective" type="date"></label>
+<button id="saveSchedule" class="btn-positive">Guardar horario</button>
+<button id="cancelSchedule" class="btn-neutral">Cancelar</button>
+</div>
+</section>
 <section class="card" id="followPanel">
 <h3>Seguimiento de revisiones</h3>
 <p id="followWho"></p>
@@ -31,6 +49,8 @@
 import {CFG,call,login,sync,loadFace,describe,dist} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let adm=null,ds=null,data=null,reportToken='';
+let selectedSchedule=null;
+const hoyLocal=()=>{const d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);};
 async function reportApi(action,data){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
   try{
@@ -66,8 +86,54 @@ $('go').onclick=async()=>{
 async function init(){
   $('am').textContent='Cargando modelos…';await loadFace();data=await sync();
   ((data&&data.sucursales)||[]).forEach(s=>$('suc').add(new Option(s.nombre,s.nombre)));
+  $('horarioVigenteDesde').value=hoyLocal();
   try{$('v').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('am').textContent='Listo';}catch{$('am').textContent='⚠️ Permite la cámara o sube una foto';}
 }
+async function loadSchedules(){
+  const button=$('refreshSchedules');button.disabled=true;$('scheduleStatus').textContent='Cargando horarios…';
+  const r=await reportApi('horariosEmpleadoListar',{});
+  button.disabled=false;
+  if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
+  const list=$('scheduleList');list.replaceChildren();selectedSchedule=null;$('scheduleEditor').hidden=true;
+  const groups={};
+  (r.empleados||[]).forEach(emp=>{const key=emp.sucursal||'Sin sucursal';(groups[key]=groups[key]||[]).push(emp);});
+  if(!Object.keys(groups).length){$('scheduleStatus').textContent='No hay empleados activos en las sucursales disponibles.';return;}
+  $('scheduleStatus').textContent=(r.empleados||[]).length+' empleados.';
+  Object.keys(groups).sort((a,b)=>a.localeCompare(b)).forEach(branch=>{
+    const section=document.createElement('section');section.className='audit-branch';
+    const title=document.createElement('h4');title.textContent=branch+' · '+groups[branch].length;section.append(title);
+    groups[branch].forEach(emp=>{
+      const card=document.createElement('article');card.className='audit-item';
+      const name=document.createElement('strong');name.textContent=emp.nombre+' · '+emp.id;
+      const details=document.createElement('p');
+      details.textContent=(emp.entrada&&emp.salida?'Entrada '+emp.entrada+' · Salida '+emp.salida+' · Vigente desde '+emp.vigenteDesde:'Sin horario asignado');
+      const edit=document.createElement('button');edit.className='btn-info';edit.textContent='Editar horario';
+      edit.onclick=()=>openScheduleEditor(emp);
+      card.append(name,details,edit);section.append(card);
+    });
+    list.append(section);
+  });
+}
+function openScheduleEditor(emp){
+  selectedSchedule=emp;$('scheduleEmployee').textContent=emp.nombre+' · '+emp.id+' · '+emp.sucursal;
+  $('editEntry').value=emp.entrada||'';$('editExit').value=emp.salida||'';$('editEffective').value=hoyLocal();
+  $('scheduleEditor').hidden=false;$('editEntry').focus();
+}
+$('openSchedules').onclick=async()=>{$('schedulePanel').hidden=false;await loadSchedules();};
+$('closeSchedules').onclick=()=>{$('schedulePanel').hidden=true;$('scheduleEditor').hidden=true;};
+$('refreshSchedules').onclick=loadSchedules;
+$('cancelSchedule').onclick=()=>{$('scheduleEditor').hidden=true;selectedSchedule=null;};
+$('saveSchedule').onclick=async()=>{
+  if(!selectedSchedule)return;
+  const entrada=$('editEntry').value,salida=$('editExit').value,vigenteDesde=$('editEffective').value;
+  if(!entrada||!salida||entrada===salida||!vigenteDesde){$('scheduleStatus').textContent='Captura entrada, salida distintas y fecha de vigencia.';return;}
+  const button=$('saveSchedule');button.disabled=true;$('scheduleStatus').textContent='Guardando horario…';
+  const r=await reportApi('horarioEmpleadoGuardar',{id:selectedSchedule.id,entrada,salida,vigenteDesde});
+  button.disabled=false;
+  if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
+  $('scheduleEditor').hidden=true;selectedSchedule=null;await loadSchedules();
+  if(!$('scheduleStatus').textContent.startsWith('❌'))$('scheduleStatus').textContent='✅ Horario guardado desde '+r.vigenteDesde+'.';
+};
 const estadoRevision=x=>{
   if(x.estado==='APROBADA')return {clase:'approved',label:x.tipo==='EXTRA_REGISTRADA'?'AUTORIZADA':'APROBADA'};
   if(x.estado==='RECHAZADA')return {clase:'rejected',label:'RECHAZADA'};
@@ -133,11 +199,13 @@ $('fil').onchange=async e=>{
   ds=[Array.from(x.descriptor)];revisar();
 };
 $('sav').onclick=async()=>{
-  const b={adminToken:adm,id:$('id').value.trim(),nombre:$('nom').value.trim(),sucursal:$('suc').value,puesto:$('pue').value.trim(),status:$('st').value,descriptors:ds||undefined,consent:$('cons').checked};
+  const b={adminToken:adm,id:$('id').value.trim(),nombre:$('nom').value.trim(),sucursal:$('suc').value,puesto:$('pue').value.trim(),status:$('st').value,
+    horarioEntrada:$('horarioEntrada').value,horarioSalida:$('horarioSalida').value,horarioVigenteDesde:$('horarioVigenteDesde').value,
+    descriptors:ds||undefined,consent:$('cons').checked};
   if(!b.id){$('am').textContent='Captura el ID';return;}
   $('sav').disabled=true;const r=await call('guardarEmpleado',b);$('sav').disabled=false;
   $('am').textContent=r.ok?'✅ Guardado. Las tablets lo recibirán en minutos.':'❌ '+r.msg;
-  if(r.ok){ds=null;$('cons').checked=false;['id','nom','pue'].forEach(i=>$(i).value='');data=await sync();}
+  if(r.ok){ds=null;$('cons').checked=false;['id','nom','pue','horarioEntrada','horarioSalida'].forEach(i=>$(i).value='');$('horarioVigenteDesde').value=hoyLocal();data=await sync();}
 };
 $('refreshFollow').onclick=loadFollow;
 $('logout').onclick=()=>location.reload();

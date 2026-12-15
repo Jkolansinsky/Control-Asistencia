@@ -24,13 +24,13 @@ El respaldo diario se guarda en la carpeta `Respaldos_Control_Asistencia` junto 
 
 Las marcas normales se guardan en `Registros`. Después de la salida normal, el empleado puede marcar `Entrada Tiempo Extra` y `Salida Tiempo Extra`; la salida crea una solicitud pendiente en `Revisiones`. RH/Admin la aprueba o rechaza desde `reporte.html`. El reporte distingue el tiempo extra registrado del autorizado.
 
-La entrada se compara con el límite anterior de media hora (`:00` o `:30`), con 10 minutos de tolerancia. Se reportan solo los minutos que exceden la tolerancia: por ejemplo, 06:20 usa como base 06:00 y resulta en 10 minutos de retardo; 12:35 usa 12:30 y queda dentro de tolerancia. Es una regla automática, no compara con un horario individual.
+Cada empleado debe tener un horario individual de entrada y salida. Se asigna al darlo de alta o desde `Administrar horarios` en `admin.html`; gerentes solo pueden ver y editar su sucursal, mientras administradores pueden gestionar todas. Los cambios se guardan en `HorariosEmpleados` con fecha de vigencia, sin sobrescribir horarios anteriores. El reporte toma el horario vigente para cada fecha y aplica 10 minutos de tolerancia: con entrada a las 08:00, una marca a las 08:10 no genera retardo y a las 08:15 genera 5 minutos. Los retardos con una justificación aprobada se muestran como justificados y no suman al total; una justificación pendiente no los exime. Si el empleado no tiene horario vigente, el reporte muestra “Sin horario” y no calcula retardo.
 
 El empleado también puede enviar una justificación asociada a una fecha y, opcionalmente, a una marca. RH/Admin puede aprobarla o rechazarla; el estado y el motivo aparecen en el reporte.
 
 Para pedir un ajuste, el empleado abre `Solicitar ajuste de asistencia` después del reconocimiento facial, elige agregar una checada omitida o corregir una existente, captura la fecha/hora correcta y explica el motivo. Para reemplazar una marca, busca sus checadas de la fecha original y selecciona cuál desea corregir; no necesita conocer el ID interno de la operación. La solicitud no cambia los registros hasta que un gerente o administrador la apruebe. Las solicitudes y sus decisiones se conservan en `Revisiones` y `Auditoria`.
 
-Las pestañas `Turnos` y `Horario semanal` ya no se necesitan en la operación actual; puedes eliminarlas y la aplicación ya no las recrea al guardar empleados o ejecutar la configuración inicial. Los datos/archivos de horarios mensuales tampoco se usan para estos cálculos. No hace falta configurar o importar horarios.
+Las pestañas `Turnos` y `Horario semanal` y los archivos de horarios mensuales ya no se usan para calcular retardos. No hace falta configurar ni importar esos horarios antiguos. La nueva hoja `HorariosEmpleados` se crea automáticamente al guardar el primer horario y conserva su historial de vigencias; no la elimines.
 
 `Revisiones` y `Auditoria` no son pestañas viejas: son necesarias para el flujo actual. La aplicación puede recrearlas si faltan, pero una pestaña recreada empieza vacía; no las elimines si necesitas conservar solicitudes, decisiones o el historial de auditoría.
 

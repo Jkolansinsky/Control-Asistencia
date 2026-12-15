@@ -83,6 +83,7 @@ function dibujarReporte_(sh,o){
     });
   });
   Object.keys(bd).forEach(id=>{if(bd[id].a) get(id);}); // plantilla activa: así se ven también las faltas
+  const historialHorarios=horariosEmpleadosPorEmpleado_();
   const list=Object.keys(E).map(k=>E[k]).filter(o=>{
     if(suc==='TODAS') return true;
     if(modo===MODOS[1]) return Object.keys(o.d).some(j=>Object.keys(o.d[j].slots).some(h=>o.d[j].slots[h].s.toUpperCase()===suc));
@@ -146,13 +147,20 @@ function dibujarReporte_(sh,o){
       if(otras.length){v[6][col]=otras.join(' → ');b[6][col]='#fff200';}
       if(sc&&ec&&ec>sc) v[7][col]=Math.round((ec-sc)/6e4)+' min'; else if(sc) v[7][col]='Sin regreso';
       if(e&&sa&&sa>e){let ms=sa-e; if(sc&&ec&&ec>sc) ms-=ec-sc; v[8][col]=fmtS(ms); tot+=ms; ok++;} else{v[8][col]='---';f[8][col]='#999999'; inc++;}
-      if(e){
-        const notasDia=dd.notes.join(' | '),usaReglaActual=dd.notes.some(note=>note.indexOf('RETARDO_BASE_30_MIN')>=0);
-        const anterior=notasDia.match(/RETARDO:(\d+)\s*min/);
-        const retardo=usaReglaActual?retardoEntrada_(new Date(e)).minutos:(anterior?+anterior[1]:0);
-        if(retardo){v[9][col]=String(retardo);retardoTotal+=retardo;}
+      const horario=horarioEmpleadoEn_(historialHorarios,o.id,k);
+      if(e&&horario){
+        const entradaProgramada=minutosHora_(horario.entrada);
+        const entradaReal=+Utilities.formatDate(new Date(e),tz,'H')*60+ +Utilities.formatDate(new Date(e),tz,'m');
+        const retardo=Math.max(0,entradaReal-entradaProgramada-RETARDO_TOLERANCIA_MIN);
+        const notasDia=dd.notes.join(' | ');
+        const justificado=/JUSTIFICACIÓN\s+APROBADA:/i.test(notasDia);
+        if(retardo&&justificado)v[9][col]='Justificado';
+        else if(retardo){v[9][col]=String(retardo);retardoTotal+=retardo;}
+      }else if(e){
+        v[9][col]='Sin horario';f[9][col]='#999999';
       }
-      if(dd.notes&&dd.notes.length)v[10][col]=dd.notes.filter(note=>note.indexOf('RETARDO_BASE_30_MIN')<0).join(' | ');
+      if(dd.notes&&dd.notes.length)v[10][col]=dd.notes.filter(note=>
+        note.indexOf('RETARDO_BASE_30_MIN')<0&&!/RETARDO:\s*\d+\s*min/i.test(note)).join(' | ');
     });
     const extraRegistrada=Object.keys(extrasDia[o.id]||{}).reduce((sum,j)=>sum+Number(extrasDia[o.id][j]||0),0);
     v[0][3+nd]=ok; v[0][4+nd]=sin; v[0][5+nd]=inc; v[0][6+nd]=fmtS(tot);

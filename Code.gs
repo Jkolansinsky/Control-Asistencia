@@ -11,6 +11,8 @@ const TURNOS_HEADERS=['ID','DIA','ENTRADA','SALIDA_COMIDA','ENTRADA_COMIDA','SAL
 const HORARIO_SEMANAL_SHEET='Horario semanal';
 const HORARIO_SEMANAL_HEADERS_ANTERIORES=['ID','ACTIVAR HORARIO','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO','DOMINGO','ENTRADA','SALIDA','COMIDA_MINUTOS','TOLERANCIA_MIN','COMIDA_CUENTA'];
 const HORARIO_SEMANAL_HEADERS=['ID','ACTIVAR HORARIO','LUNES_A','MARTES_A','MIERCOLES_A','JUEVES_A','VIERNES_A','SABADO_A','DOMINGO_A','LUNES_B','MARTES_B','MIERCOLES_B','JUEVES_B','VIERNES_B','SABADO_B','DOMINGO_B','ENTRADA','SALIDA','COMIDA_MINUTOS','TOLERANCIA_MIN','COMIDA_CUENTA','INICIO_SEMANA_A'];
+const HORARIOS_EMPLEADO_HEADERS=['EMPLEADO_ID','ENTRADA','SALIDA','VIGENTE_DESDE','ACTUALIZADO','ACTUALIZADO_POR'];
+const RETARDO_TOLERANCIA_MIN=10;
 const REV_HEADERS=['ID_REVISION','TIPO','CREADO','EMPLEADO_ID','SUCURSAL','FECHA','HORA','MARCA','ESTADO','MOTIVO','OP_ID','DATOS_JSON','SOLICITADO_POR','REVISADO_POR','REVISADO','NOTA_REVISION'];
 class ApiError extends Error{constructor(c,m,x){super(m);this.code=c;this.extra=x||{};}}
 const ss_=()=>SpreadsheetApp.openById(CFG.CLIENT_SS), tz_=()=>Session.getScriptTimeZone();
@@ -29,6 +31,8 @@ function doPost(e){
     if(a==='revisionesList') return out_(Object.assign({ok:true},revisionesList_(tok_(r.token,'rep'))));
     if(a==='auditoriaSeguimiento') return out_(Object.assign({ok:true},auditoriaSeguimiento_(tok_(r.token,'rep'))));
     if(a==='revisionesDecidir') return out_(Object.assign({ok:true},revisionesDecidir_(r,tok_(r.token,'rep'))));
+    if(a==='horariosEmpleadoListar') return out_(Object.assign({ok:true},horariosEmpleadoListar_(tok_(r.token,'rep'))));
+    if(a==='horarioEmpleadoGuardar') return out_(Object.assign({ok:true},horarioEmpleadoGuardar_(r,tok_(r.token,'rep'))));
     const lic=tok_(r.token,'dev'); let res;
     switch(a){
       case 'bootstrap': res=bootstrap_(r); break;
@@ -672,11 +676,6 @@ function fechaISOValida_(s){
   const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
   return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()+1===+m[2]&&d.getUTCDate()===+m[3];
 }
-function retardoEntrada_(cuando){
-  const hora=+Utilities.formatDate(cuando,tz_(),'H'),minuto=+Utilities.formatDate(cuando,tz_(),'m');
-  const referencia=hora*60+Math.floor(minuto/30)*30;
-  return {minutos:Math.max(0,hora*60+minuto-referencia-10),referencia:('0'+Math.floor(referencia/60)).slice(-2)+':'+('0'+referencia%60).slice(-2)};
-}
 function solicitarJustificacion_(r,lic){
   const id=String(r.id||'').trim().toUpperCase(),fecha=String(r.fecha||''),motivo=String(r.motivo||'').trim();
   const marca=String(r.marca||''),opId=String(r.opId||'');
@@ -798,12 +797,8 @@ function registrar_(r,lic){
       throw new ApiError('YA_REGISTRADO','Ya registraste "'+hor+'" en esta jornada.');
     const prev=marcasJornada.map(m=>m.h),expected=CFG.HORARIOS[prev.length];
     if(!marcaExtra&&hor!=='Hora Entrada'&&expected&&expected!==hor)notas.push('ORDEN_ESPERADO:'+expected);
-    if(hor==='Hora Entrada'){
-      const tardanza=retardoEntrada_(cuando);
-      if(tardanza.minutos>0)notas.push('RETARDO:'+tardanza.minutos+' min (base '+tardanza.referencia+', tolerancia 10 min)');
-    }
     const nota=notas.join('; ');
-    const notaRegistro=hor==='Hora Entrada'?[nota,'RETARDO_BASE_30_MIN'].filter(Boolean).join('; '):nota;
+    const notaRegistro=nota;
     const sr=sg||emp.s;
     const f=[id,cuando,sr,hor,tieneGps?lat.toFixed(6)+', '+lng.toFixed(6):'Sin GPS',emp.n,Utilities.parseDate(fecha,tz_(),'yyyy-MM-dd'),hora,sg,dist,acc||'',est,op,lic.lic,origen,+r.confianza||'',emp.s,ahora,Utilities.parseDate(jornada,tz_(),'yyyy-MM-dd'),notaRegistro];
     sh.getRange(last+1,1,1,20)
@@ -852,6 +847,85 @@ function reporteLogin_(r){
   return {token:mk_({t:'rep',u:x.usuario,rol:x.rol,suc:x.suc,eid:x.empleadoId,exp:Date.now()+8*36e5}),
     usuario:x.usuario,rol:x.rol,empleadoId:x.empleadoId,
     sucursales:x.rol==='admin'?['TODAS'].concat(sucursales_().map(s=>s.nombre)):[x.suc]};
+}
+function hojaHorariosEmpleados_(){
+  const ss=ss_();let sh=ss.getSheetByName('HorariosEmpleados');
+  if(!sh){
+    sh=ss.insertSheet('HorariosEmpleados');
+    sh.getRange(1,1,1,HORARIOS_EMPLEADO_HEADERS.length).setValues([HORARIOS_EMPLEADO_HEADERS]);
+    sh.setFrozenRows(1);
+    sh.getRange('A:A').setNumberFormat('@');sh.getRange('B:C').setNumberFormat('@');
+    sh.getRange('D:D').setNumberFormat('yyyy-mm-dd');sh.getRange('E:E').setNumberFormat('dd/MM/yyyy HH:mm:ss');
+  }else{
+    const header=sh.getRange(1,1,1,HORARIOS_EMPLEADO_HEADERS.length).getDisplayValues()[0];
+    if(HORARIOS_EMPLEADO_HEADERS.some((x,i)=>String(header[i]||'')!==x))
+      throw new Error('La hoja HorariosEmpleados existe pero sus encabezados no coinciden.');
+  }
+  return sh;
+}
+function horarioEmpleadoValidar_(entrada,salida,vigenteDesde){
+  const en=String(entrada||'').trim(),sa=String(salida||'').trim(),desde=String(vigenteDesde||'').trim();
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(en)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(sa)||en===sa)
+    throw new ApiError('BAD','Captura una hora de entrada y salida válida; ambas deben ser distintas.');
+  if(!fechaISOValida_(desde))throw new ApiError('BAD','Selecciona una fecha de vigencia válida.');
+  return {entrada:en,salida:sa,vigenteDesde:desde};
+}
+function guardarHorarioEmpleadoFila_(id,horario,usuario){
+  const sh=hojaHorariosEmpleados_(),last=sh.getLastRow(),rows=last>1?
+    sh.getRange(2,1,last-1,HORARIOS_EMPLEADO_HEADERS.length).getValues():[];
+  const index=rows.findIndex(x=>String(x[0]||'').trim().toUpperCase()===id&&fk_(x[3])===horario.vigenteDesde);
+  const row=[id,horario.entrada,horario.salida,Utilities.parseDate(horario.vigenteDesde,tz_(),'yyyy-MM-dd'),new Date(),usuario];
+  if(index>=0)sh.getRange(index+2,1,1,row.length).setValues([row]);
+  else sh.appendRow(row);
+  audit_(usuario,'GUARDAR_HORARIO_EMPLEADO',id,'',JSON.stringify(horario));
+}
+function horariosEmpleadosPorEmpleado_(){
+  const ss=ss_(),sh=ss.getSheetByName('HorariosEmpleados'),out={};
+  if(!sh||sh.getLastRow()<2)return out;
+  const rows=sh.getRange(2,1,sh.getLastRow()-1,HORARIOS_EMPLEADO_HEADERS.length).getValues();
+  rows.forEach((row,i)=>{
+    const id=String(row[0]||'').trim().toUpperCase(),desde=fk_(row[3]);
+    const entrada=String(row[1]||'').trim(),salida=String(row[2]||'').trim();
+    if(!id||!fechaISOValida_(desde)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(entrada)||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(salida)||entrada===salida)
+      throw new Error('Horario inválido en HorariosEmpleados, fila '+(i+2)+'.');
+    if(!out[id])out[id]=[];
+    out[id].push({entrada,salida,vigenteDesde:desde});
+  });
+  Object.keys(out).forEach(id=>out[id].sort((a,b)=>a.vigenteDesde.localeCompare(b.vigenteDesde)));
+  return out;
+}
+function horarioEmpleadoEn_(horarios,id,fecha){
+  const historial=horarios[String(id||'').trim().toUpperCase()]||[];
+  let actual=null;
+  historial.forEach(x=>{if(x.vigenteDesde<=fecha)actual=x;});
+  return actual;
+}
+function horariosEmpleadoListar_(p){
+  if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para administrar horarios.');
+  const bd=empMap_(),historial=horariosEmpleadosPorEmpleado_(),hoy=fk_(new Date()),out=[];
+  Object.keys(bd).forEach(id=>{
+    const emp=bd[id];
+    if(!emp.a||(p.rol==='gerente'&&String(emp.s).trim().toUpperCase()!==String(p.suc||'').trim().toUpperCase()))return;
+    const horario=horarioEmpleadoEn_(historial,id,hoy);
+    out.push({id,nombre:emp.n,sucursal:emp.s,entrada:horario?horario.entrada:'',salida:horario?horario.salida:'',
+      vigenteDesde:horario?horario.vigenteDesde:''});
+  });
+  out.sort((a,b)=>a.sucursal.localeCompare(b.sucursal)||a.nombre.localeCompare(b.nombre));
+  return {empleados:out};
+}
+function horarioEmpleadoGuardar_(r,p){
+  if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para editar horarios.');
+  const id=String(r.id||'').trim().toUpperCase(),emp=empMap_()[id];
+  if(!emp||!emp.a)throw new ApiError('NO_EMP','El empleado no existe o está dado de baja.');
+  if(p.rol==='gerente'&&String(emp.s).trim().toUpperCase()!==String(p.suc||'').trim().toUpperCase())
+    throw new ApiError('AUTH_ADMIN','Sin permiso para editar empleados de otra sucursal.');
+  const horario=horarioEmpleadoValidar_(r.entrada,r.salida,r.vigenteDesde);
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{
+    guardarHorarioEmpleadoFila_(id,horario,p.u);
+    return {id,entrada:horario.entrada,salida:horario.salida,vigenteDesde:horario.vigenteDesde};
+  }finally{lock.releaseLock();}
 }
 function prepararVinculoCuentasAdmin(){
   const sh=ss_().getSheetByName('admin');
@@ -933,6 +1007,8 @@ function crearGerente(){
 function guardar_(r,usuario){
   const id=String(r.id||'').trim().toUpperCase();
   if(!/^[A-Z0-9]{3,12}$/.test(id)) throw new ApiError('BAD','ID inválido (3-12 letras o números).');
+  const horarioSolicitado=String(r.horarioEntrada||'').trim()||String(r.horarioSalida||'').trim();
+  const horario=horarioSolicitado?horarioEmpleadoValidar_(r.horarioEntrada,r.horarioSalida,r.horarioVigenteDesde):null;
   let ds=null;
   if(r.descriptors){
     if(r.consent!==true) throw new ApiError('BAD','Falta confirmar el consentimiento expreso por escrito del empleado.');
@@ -944,13 +1020,16 @@ function guardar_(r,usuario){
     const sh=ss_().getSheetByName('BD'), n=sh.getLastRow()-1, ids=n>0?sh.getRange(2,1,n,1).getValues():[];
     let row=0; ids.forEach((x,i)=>{if(String(x[0]).trim().toUpperCase()===id) row=i+2;});
     const now=Utilities.formatDate(new Date(),tz_(),'dd/MM/yyyy HH:mm:ss');
+    if(!row&&(!r.nombre||!r.sucursal||!ds||!horario))
+      throw new ApiError('BAD','Para un empleado nuevo captura nombre, sucursal, rostro y horario de entrada/salida.');
+    if(horario)hojaHorariosEmpleados_();
     if(!row){
-      if(!r.nombre||!r.sucursal||!ds) throw new ApiError('BAD','Para un empleado nuevo captura nombre, sucursal y rostro.');
       row=sh.getLastRow()+1; sh.getRange(row,1,1,3).setNumberFormat('@').setValues([[id,r.sucursal,now]]);
     }
     const before={sucursal:String(sh.getRange(row,2).getValue()||''),nombre:String(sh.getRange(row,5).getValue()||''),status:String(sh.getRange(row,6).getValue()||''),puesto:String(sh.getRange(row,7).getValue()||'')};
     const set=(c,v)=>sh.getRange(row,c).setValue(v);
     if(r.sucursal) set(2,r.sucursal); if(r.nombre) set(5,r.nombre); if(r.status) set(6,r.status); if(r.puesto) set(7,r.puesto);
+    if(horario)guardarHorarioEmpleadoFila_(id,horario,usuario);
     if(ds){set(9,ds); set(8,''); set(10,now); set(11,now);} // set(11)=fecha del consentimiento; borra la foto antigua
     if(String(r.status||'').toLowerCase()==='baja') set(9,''); // al dar de baja se elimina el dato biométrico
     audit_(usuario,'GUARDAR_EMPLEADO',id,'',JSON.stringify({antes:before,despues:{sucursal:r.sucursal||before.sucursal,nombre:r.nombre||before.nombre,status:r.status||before.status,puesto:r.puesto||before.puesto}}));
