@@ -7,7 +7,8 @@
 3. Para que aparezcan en el editor de Apps Script, copia y guarda allí la versión actual de `Code.gs`. Si no aparecen en la lista de funciones de tu proyecto, ese proyecto todavía no tiene esta versión del archivo. Ejecuta `instalarRespaldoDiario()` una vez y autoriza los permisos; después ejecuta `respaldoDiario()` manualmente una vez y verifica Drive y `Monitoreo`.
 4. `instalarArchivoMensual()` está en `Archivo.gs` y configura el archivado mensual de registros. Ejecútala una vez si vas a usar ese archivado.
 5. El importador de roles está en `Horarios.gs`, pero no se necesita para operar sin turnos. Si instalaste antes el escaneo automático, ejecuta `desinstalarImportadorHorarios()` una vez para detenerlo; esto conserva los archivos y datos importados.
-6. Publica una nueva versión de la aplicación web cada vez que cambies el código.
+6. Para que gerentes y administradores confirmen ajustes con contraseña y rostro, copia y guarda la versión nueva de `Code.gs`, ejecuta `prepararVinculoCuentasAdmin()` una vez y llena `admin!I` (`EMPLEADO_ID`) con el ID correspondiente de `BD!A` para cada cuenta. Las cuentas nuevas también deben quedar vinculadas a un empleado activo con descriptor facial. No ejecutes `configuracionInicial()` en una hoja existente.
+7. Publica una nueva versión de la aplicación web cada vez que cambies el código.
 
 El respaldo diario se guarda en la carpeta `Respaldos_Control_Asistencia` junto al archivo principal. Se crea una copia diaria del archivo principal y una copia mensual de cada archivo histórico; las copias con más de 365 días se envían a la papelera.
 
@@ -17,7 +18,7 @@ El respaldo diario se guarda en la carpeta `Respaldos_Control_Asistencia` junto 
 2. Publica todo el contenido de esta carpeta en GitHub Pages, incluidas `face-api.js` y `models/`.
 3. Activa cada dispositivo con internet y espera a que se descarguen los recursos antes de probar sin conexión.
 4. No necesitas cargar turnos para la operación nueva. El empleado registra entrada, comida, salida normal y, si corresponde, entrada y salida de tiempo extra.
-5. Después de que la cámara identifica al empleado, este puede solicitar en `index.html` agregar una checada omitida o corregir una marca existente. Gerentes y administradores revisan y aprueban o rechazan la solicitud desde `reporte.html`. El sistema bloquea la resolución con el mismo identificador de solicitante; como el empleado se identifica por ID y el gerente por usuario, no puede detectar si una misma persona usa ambas identidades distintas. En `admin.html`, ambos roles pueden consultar el seguimiento por sucursal en modo de solo lectura; gerentes quedan limitados a su sucursal.
+5. Después de que la cámara identifica al empleado, este puede solicitar en `index.html` agregar una checada omitida o corregir una marca existente. Gerentes y administradores revisan y aprueban o rechazan la solicitud desde `reporte.html`, confirmando de nuevo la contraseña y el rostro vinculado a su cuenta. El sistema bloquea que la cuenta vinculada al mismo ID del empleado resuelva el ajuste. El movimiento de cabeza se comprueba en el navegador; es un control adicional, no una prueba antifraude infalible. En `admin.html`, ambos roles pueden consultar el seguimiento por sucursal en modo de solo lectura; gerentes quedan limitados a su sucursal.
 
 ## Operación sin turnos
 

@@ -5,7 +5,7 @@ const CFG={
   LIC_SS:'1nuPsNgAQUmybYhPdX5Sq8r1m1VXWghG1Zbt8rRaWcdc',
   HORARIOS:['Hora Entrada','Salida Comida','Entrada Comida','Hora Salida'],
   MARCAS_EXTRA:['Entrada Tiempo Extra','Salida Tiempo Extra'],
-  RADIO_M:200, ACC_MAX:150, BLOQUEAR_FUERA:false, RECIENTES:1500, TOKEN_H:24, TURNO_H:16 // TURNO_H: horas máximas que dura un turno abierto (tus turnos son de 8 a 12 h)
+  RADIO_M:200, ACC_MAX:150, BLOQUEAR_FUERA:false, RECIENTES:1500, TOKEN_H:24, TURNO_H:16, FACE_APPROVAL_UMBRAL:0.5 // TURNO_H: horas máximas que dura un turno abierto
 };
 const TURNOS_HEADERS=['ID','DIA','ENTRADA','SALIDA_COMIDA','ENTRADA_COMIDA','SALIDA','TOLERANCIA_MIN','ACTUALIZADO','ACTUALIZADO_POR','COMIDA_CUENTA','COMIDA_MINUTOS'];
 const HORARIO_SEMANAL_SHEET='Horario semanal';
@@ -605,6 +605,13 @@ function revisionesDecidir_(r,p){
   const solicitante=String(rev.v[12]||'').trim().toLowerCase();
   if((tipo==='CORRECCION'||tipo==='AJUSTE_ASISTENCIA')&&solicitante===String(p.u||'').trim().toLowerCase())
     throw new ApiError('AUTH_ADMIN','La solicitud debe revisarla otra persona autorizada.');
+  if(tipo==='CORRECCION'||tipo==='AJUSTE_ASISTENCIA'){
+    const eid=String(p.eid||'').trim().toUpperCase();
+    if(!eid)throw new ApiError('AUTH_ADMIN','Vincula tu cuenta administrativa con tu ID en admin!I antes de resolver ajustes.');
+    if(eid===String(rev.v[3]||'').trim().toUpperCase())
+      throw new ApiError('AUTH_ADMIN','No puedes resolver un ajuste correspondiente a tu propio ID de empleado.');
+    revalidarAprobador_(r,p);
+  }
   if(tipo==='SECUENCIA'||tipo==='INCIDENCIA'){
     if(decision!=='REVISADO'&&decision!=='RECHAZAR')throw new ApiError('BAD','Decisión inválida.');
   }else if(decision!=='APROBAR'&&decision!=='RECHAZAR')throw new ApiError('BAD','Decisión inválida.');
@@ -828,7 +835,8 @@ function loginUsuario_(r){ // valida usuario y clave (hash); devuelve {usuario,r
     let ok=false;
     if(d[i][4]) ok=hash_(String(d[i][5]),p)===String(d[i][4]);
     else if(p&&String(d[i][1]).trim()===p){ok=true;const s=Utilities.getUuid(); sh.getRange(i+1,2).setValue(''); sh.getRange(i+1,5,1,2).setValues([[hash_(s,p),s]]);} // migra clave en texto plano a hash
-    if(ok){c.remove(k);return {usuario:String(d[i][0]).trim(),rol:String(d[i][6]||'admin').trim().toLowerCase(),suc:String(d[i][7]||'').trim()};}
+    if(ok){c.remove(k);return {usuario:String(d[i][0]).trim(),rol:String(d[i][6]||'admin').trim().toLowerCase(),
+      suc:String(d[i][7]||'').trim(),empleadoId:String(d[i][8]||'').trim().toUpperCase()};}
   }
   c.put(k,String(n+1),900); throw new ApiError('AUTH_ADMIN','Usuario o contraseña incorrectos.');
 }
@@ -841,8 +849,50 @@ function reporteLogin_(r){
   const x=loginUsuario_(r);
   if(x.rol!=='admin'&&x.rol!=='gerente') throw new ApiError('AUTH_ADMIN','Usuario sin permiso para reportes.');
   if(x.rol==='gerente'&&!x.suc) throw new ApiError('AUTH_ADMIN','Usuario sin sucursal asignada.');
-  return {token:mk_({t:'rep',u:x.usuario,rol:x.rol,suc:x.suc,exp:Date.now()+8*36e5}),usuario:x.usuario,rol:x.rol,
+  return {token:mk_({t:'rep',u:x.usuario,rol:x.rol,suc:x.suc,eid:x.empleadoId,exp:Date.now()+8*36e5}),
+    usuario:x.usuario,rol:x.rol,empleadoId:x.empleadoId,
     sucursales:x.rol==='admin'?['TODAS'].concat(sucursales_().map(s=>s.nombre)):[x.suc]};
+}
+function prepararVinculoCuentasAdmin(){
+  const sh=ss_().getSheetByName('admin');
+  if(!sh)throw new Error('No existe la pestaña admin.');
+  const header=String(sh.getRange(1,9).getValue()||'').trim();
+  if(header&&header!=='EMPLEADO_ID')throw new Error('La columna I de admin ya tiene otro encabezado.');
+  sh.getRange(1,9).setValue('EMPLEADO_ID').setFontWeight('bold');
+  sh.getRange(2,9,Math.max(1,sh.getMaxRows()-1),1).setNumberFormat('@');
+  Logger.log('Columna admin!I lista. Vincula cada cuenta administrativa con el ID correspondiente de BD!A.');
+}
+function descriptorFacialEmpleado_(id){
+  const sh=ss_().getSheetByName('BD'),last=sh.getLastRow();
+  if(last<2)throw new ApiError('AUTH_FACE','No hay descriptores faciales registrados.');
+  const row=sh.getRange(2,1,last-1,9).getValues().find(x=>String(x[0]).trim().toUpperCase()===id);
+  if(!row||String(row[5]).trim().toLowerCase()!=='alta')throw new ApiError('AUTH_FACE','La cuenta no tiene un empleado activo vinculado.');
+  let descriptors;
+  try{descriptors=JSON.parse(String(row[8]||''));}catch(e){throw new ApiError('AUTH_FACE','No se pudo leer el descriptor facial del empleado vinculado.');}
+  if(!Array.isArray(descriptors)||!descriptors.length||
+    descriptors.some(d=>!Array.isArray(d)||d.length!==128||d.some(v=>typeof v!=='number'||!isFinite(v))))
+    throw new ApiError('AUTH_FACE','El empleado vinculado no tiene un descriptor facial válido.');
+  return descriptors;
+}
+function revalidarAprobador_(r,p){
+  const password=String(r.password||'');
+  if(!password)throw new ApiError('AUTH_ADMIN','Vuelve a escribir tu contraseña para resolver esta solicitud.');
+  const user=loginUsuario_({usuario:p.u,password});
+  const eid=String(user.empleadoId||'').trim().toUpperCase();
+  if(user.rol!==p.rol||!eid||eid!==String(p.eid||'').trim().toUpperCase())
+    throw new ApiError('AUTH_ADMIN','La cuenta ya no coincide con la sesión o no está vinculada en admin!I.');
+  const emp=empMap_()[eid];
+  if(!emp||!emp.a)throw new ApiError('AUTH_ADMIN','La cuenta debe estar vinculada a un empleado activo.');
+  const face=r.descriptor;
+  if(!Array.isArray(face)||face.length!==128||face.some(v=>typeof v!=='number'||!isFinite(v)))
+    throw new ApiError('AUTH_FACE','No se recibió una verificación facial válida.');
+  const refs=descriptorFacialEmpleado_(eid);
+  let best=Infinity;
+  refs.forEach(ref=>{
+    let sum=0;for(let i=0;i<128;i++){const d=Number(face[i])-Number(ref[i]);sum+=d*d;}
+    best=Math.min(best,Math.sqrt(sum));
+  });
+  if(best>CFG.FACE_APPROVAL_UMBRAL)throw new ApiError('AUTH_FACE','El rostro no coincide con el empleado vinculado a esta cuenta.');
 }
 // PDF idéntico a la hoja: se dibuja en un archivo temporal (no choca con otros usuarios), se exporta y se elimina
 function reportePdf_(r,p){
@@ -868,12 +918,14 @@ function reportePdf_(r,p){
     console.error(e); throw new ApiError('PDF','No se pudo generar el PDF: '+e.message); // muestra la causa real en la página
   }finally{try{DriveApp.getFileById(tmp.getId()).setTrashed(true);}catch(e){}}
 }
-// Ejecutar desde el editor para crear un gerente de franquicia (cambia los 3 valores y borra la clave del código después)
+// Ejecutar desde el editor para crear un gerente (cambia los valores y borra la clave del código después)
 function crearGerente(){
-  const U='gerente.tamulte', CLAVE='CAMBIA_ESTA_CLAVE', SUC='TAMULTE';
+  const U='gerente.tamulte', CLAVE='CAMBIA_ESTA_CLAVE', SUC='TAMULTE', EMPLEADO_ID='CAMBIA_ID_EMPLEADO';
   if(CLAVE.length<8||CLAVE==='CAMBIA_ESTA_CLAVE') throw new Error('Pon una clave de al menos 8 caracteres');
+  if(EMPLEADO_ID==='CAMBIA_ID_EMPLEADO')throw new Error('Pon el ID del empleado vinculado a esta cuenta.');
+  descriptorFacialEmpleado_(EMPLEADO_ID.toUpperCase());
   const s=Utilities.getUuid();
-  ss_().getSheetByName('admin').appendRow([U,'',new Date(),'activo',hash_(s,CLAVE),s,'gerente',SUC]);
+  ss_().getSheetByName('admin').appendRow([U,'',new Date(),'activo',hash_(s,CLAVE),s,'gerente',SUC,EMPLEADO_ID.toUpperCase()]);
   Logger.log('Gerente creado: '+U+' → '+SUC);
 }
 
@@ -912,7 +964,7 @@ function configuracionInicial(){
   reg.getRange(1,1,1,20).setValues([['ID','FECHAS','SUCURSAL','HORARIO','COORDENADAS','EMPLEADO','FECHA','HORA','SUCURSAL GPS','DIST (m)','PRECISION (m)','ESTATUS GPS','ID OPERACION','DISPOSITIVO','ORIGEN','CONFIANZA','SUCURSAL ASIGNADA','RECIBIDO','JORNADA','NOTA']]);
   reg.getRange('A2:A').setNumberFormat('@');
   ss.getSheetByName('BD').getRange(1,9,1,3).setValues([['descriptor','actualizado','consentimiento']]);
-  ss.getSheetByName('admin').getRange(1,5,1,4).setValues([['Hash','Salt','Rol','Sucursal']]);
+  ss.getSheetByName('admin').getRange(1,5,1,5).setValues([['Hash','Salt','Rol','Sucursal','EMPLEADO_ID']]);
   hojaRevisiones_();hojaAuditoria_();
   instalarDisparadores(); if(!ss.getSheetByName('Reporte')) prepararReporte();
   bump_(); Logger.log('Listo. Ahora implementa la web app.');

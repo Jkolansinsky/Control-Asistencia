@@ -2,6 +2,7 @@
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Reporte de asistencia</title><meta name="theme-color" content="#E60012"><link rel="stylesheet" href="styles.css">
+<script src="face-api.js"></script>
 </head><body>
 <section id="lg" class="screen"><div class="card"><h2>Reporte de asistencia</h2>
 <input id="u" placeholder="Usuario" autocomplete="username" autocapitalize="none"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
@@ -21,9 +22,19 @@
 <h2>Incidencias y autorizaciones</h2><p id="rvwho" style="color:var(--mu)"></p>
 <button id="reloadRv" class="btn-info">Actualizar pendientes</button><p id="monitorStats" role="status"></p><p id="rvst" role="status"></p><div id="rvlist" style="display:grid;gap:10px"></div>
 <button id="backReport" class="btn-neutral">Volver a reportes</button></div></section>
+<section id="approvalAuth" class="screen" hidden><div class="card" style="width:min(100%,520px)">
+<h2>Confirmar decisión</h2><p id="approvalDecision"></p>
+<label>Vuelve a escribir tu contraseña <input id="approvalPassword" type="password" autocomplete="current-password"></label>
+<div class="cam scan" style="height:260px"><video id="approvalVideo" playsinline muted autoplay></video></div>
+<p id="approvalChallenge" role="status">La cámara te pedirá girar la cabeza y volver al frente.</p>
+<p id="approvalStatus" role="status"></p>
+<button id="confirmDecision" class="btn-positive">Verificar y continuar</button>
+<button id="cancelDecision" class="btn-neutral">Cancelar</button></div></section>
 <script type="module">
-import {CFG} from './core.js';
+import {CFG,loadFace,describe,landmarks,yaw} from './core.js';
 const $=i=>document.getElementById(i);let tok=sessionStorage.getItem('rep_tok'),info=JSON.parse(sessionStorage.getItem('rep_info')||'null');
+let pendingDecision=null,approvalStream=null;
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function api(action,data){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),170000);
   try{const r=await fetch(CFG.API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:tok,...data}),signal:c.signal});return await r.json();}
@@ -39,6 +50,9 @@ function rango(q){
 }
 document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const [a,z]=rango(b.dataset.q);$('ini').value=iso(a);$('fin').value=iso(z);});
 function show(){
+  if(tok&&(!info||!Object.prototype.hasOwnProperty.call(info,'empleadoId'))){
+    sessionStorage.removeItem('rep_tok');sessionStorage.removeItem('rep_info');tok=null;info=null;
+  }
   $('lg').hidden=!!tok;$('fm').hidden=!tok;$('rv').hidden=true;if(!tok)return;
   $('who').textContent=info.usuario+(info.rol==='gerente'?' · '+info.sucursales[0]:' · Administrador');
   $('suc').innerHTML='';info.sucursales.forEach(s=>$('suc').add(new Option(s,s)));$('suc').disabled=info.rol!=='admin';$('mw').hidden=info.rol!=='admin';
@@ -90,7 +104,8 @@ async function loadReviews(){
     detail.textContent=[x.fecha,x.hora,x.marca].concat(extraDetails,[x.datos.solicitadoPor,x.motivo]).filter(Boolean).join(' · ');
     card.append(title,detail);
     const ajustePropio=(x.tipo==='AJUSTE_ASISTENCIA'||x.tipo==='CORRECCION')&&
-      String(x.solicitadoPor||'').trim().toLowerCase()===String(info.usuario||'').trim().toLowerCase();
+      (String(x.solicitadoPor||'').trim().toLowerCase()===String(info.usuario||'').trim().toLowerCase()||
+       String(info.empleadoId||'').trim().toUpperCase()===String(x.empleado||'').trim().toUpperCase());
     if(x.tipo==='EXTRA'){
       const mins=document.createElement('input');mins.type='number';mins.min='1';mins.max=String(x.datos.minutosCandidatos||0);mins.value=String(x.datos.minutosCandidatos||0);mins.setAttribute('aria-label','Minutos de tiempo extra a autorizar');card.append(mins);
       card.append(actionButton('Aprobar minutos',async()=>decide(x,'APROBAR',mins.value),'btn-positive'),actionButton('Rechazar',async()=>decide(x,'RECHAZAR'),'btn-negative'));
@@ -103,11 +118,73 @@ async function loadReviews(){
   });
 }
 function actionButton(label,fn,style){const b=document.createElement('button');b.className=style;b.textContent=label;b.onclick=fn;return b;}
-async function decide(x,decision,minutosAprobados){
+function decide(x,decision,minutosAprobados){
+  if(x.tipo==='AJUSTE_ASISTENCIA'||x.tipo==='CORRECCION'){
+    if(!info.empleadoId){$('rvst').textContent='Vincula esta cuenta con el ID de empleado en admin!I para resolver ajustes.';return;}
+    pendingDecision={x,decision,minutosAprobados};
+    $('approvalDecision').textContent=(decision==='APROBAR'?'Aprobar':'Rechazar')+' · '+x.empleado+' · '+x.sucursal;
+    $('approvalPassword').value='';$('approvalStatus').textContent='';
+    $('approvalChallenge').textContent='Presiona “Verificar y continuar”; la cámara pedirá un giro de cabeza aleatorio.';
+    $('rv').hidden=true;$('approvalAuth').hidden=false;$('approvalPassword').focus();return;
+  }
+  return enviarDecision(x,decision,minutosAprobados);
+}
+async function enviarDecision(x,decision,minutosAprobados){
   const r=await api('revisionesDecidir',{id:x.id,decision,minutosAprobados});
   if(!r.ok){$('rvst').textContent='❌ '+r.msg;return;}
   $('rvst').textContent='✅ Revisión '+r.estado.toLowerCase();loadReviews();
 }
+async function capturarRostroAprobador(){
+  if(typeof faceapi==='undefined')throw new Error('No se cargó la biblioteca de reconocimiento facial.');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Este dispositivo no permite acceder a la cámara.');
+  await loadFace();
+  approvalStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+  const video=$('approvalVideo');video.srcObject=approvalStream;await video.play();
+  const direction=Math.random()<.5?'izquierda':'derecha',started=Date.now();let frente=false,girado=false;
+  $('approvalChallenge').textContent='Mira al frente; después gira la cabeza hacia tu '+direction+'.';
+  while(Date.now()-started<10000){
+    const detection=await landmarks(video);
+    if(!detection){await pause(60);continue;}
+    const position=yaw(detection.landmarks);
+    if(!girado){
+      if(Math.abs(position-.5)<.1)frente=true;
+      if(frente&&(direction==='derecha'?position<.37:position>.63)){
+        girado=true;$('approvalChallenge').textContent='Bien. Ahora vuelve a mirar al frente.';
+      }
+    }else if(Math.abs(position-.5)<.08){
+      const face=await describe(video);
+      if(face)return Array.from(face.descriptor);
+    }
+    await pause(60);
+  }
+  throw new Error('No se completó la verificación facial. Intenta de nuevo con buena iluminación.');
+}
+function detenerCamaraAprobacion(){
+  if(approvalStream)approvalStream.getTracks().forEach(track=>track.stop());
+  approvalStream=null;$('approvalVideo').srcObject=null;
+}
+function cerrarConfirmacion(){
+  detenerCamaraAprobacion();$('approvalPassword').value='';$('approvalAuth').hidden=true;$('rv').hidden=false;pendingDecision=null;
+}
+$('confirmDecision').onclick=async()=>{
+  if(!pendingDecision)return;
+  const button=$('confirmDecision'),cancel=$('cancelDecision'),password=$('approvalPassword').value;
+  if(!password){$('approvalStatus').textContent='Escribe tu contraseña.';return;}
+  button.disabled=true;cancel.disabled=true;$('approvalStatus').textContent='⏳ Preparando la verificación facial…';
+  try{
+    const descriptor=await capturarRostroAprobador(),current=pendingDecision;
+    $('approvalStatus').textContent='⏳ Verificando rostro, contraseña y permisos…';
+    const r=await api('revisionesDecidir',{id:current.x.id,decision:current.decision,
+      minutosAprobados:current.minutosAprobados,password,descriptor});
+    if(!r.ok){$('approvalStatus').textContent='❌ '+r.msg;return;}
+    $('rvst').textContent='✅ Revisión '+r.estado.toLowerCase();cerrarConfirmacion();await loadReviews();
+  }catch(error){
+    $('approvalStatus').textContent='❌ '+(error.message||'No se pudo completar la verificación.');
+  }finally{
+    button.disabled=false;cancel.disabled=false;detenerCamaraAprobacion();$('approvalPassword').value='';
+  }
+};
+$('cancelDecision').onclick=cerrarConfirmacion;
 $('reloadRv').onclick=loadReviews;
 show();
 </script></body></html>
