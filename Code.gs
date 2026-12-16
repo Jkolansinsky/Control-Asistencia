@@ -428,7 +428,13 @@ function limpiezaList_(r,p){
     if(p.rol==='gerente'&&suc.toUpperCase()!==String(p.suc||'').toUpperCase())return;
     if(sucursal!=='TODAS'&&suc.toUpperCase()!==sucursal)return;
     if(empleado&&String(v[3]).trim().toUpperCase()!==empleado)return;
-    const fecha=String(v[1]||'');
+    let fecha='';
+    if(v[1] instanceof Date) fecha=fk_(v[1]);
+    else {
+      fecha=String(v[1]||'').trim();
+      const matchFecha=fecha.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+      if(matchFecha)fecha=matchFecha[1]+'-'+('0'+matchFecha[2]).slice(-2)+'-'+('0'+matchFecha[3]).slice(-2);
+    }
     if(desde&&fecha<desde)return;if(hasta&&fecha>hasta)return;
     out.push({id:String(v[0]),fecha,hora:String(v[2]),empleadoId:String(v[3]),empleado:String(v[4]),sucursal:suc,
       areas:String(v[6]),otraArea:String(v[7]),comentarios:String(v[8]),
