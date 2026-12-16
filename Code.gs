@@ -19,6 +19,17 @@ class ApiError extends Error{constructor(c,m,x){super(m);this.code=c;this.extra=
 const ss_=()=>SpreadsheetApp.openById(CFG.CLIENT_SS), tz_=()=>Session.getScriptTimeZone();
 const out_=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 const hh_=v=>v instanceof Date?Utilities.formatDate(v,tz_(),'HH:mm:ss'):String(v||'');
+const horaLimpieza_=v=>{
+  if(v instanceof Date)return Utilities.formatDate(v,tz_(),'HH:mm:ss');
+  if(typeof v==='number'&&isFinite(v)&&v>=0&&v<1){
+    const total=Math.round(v*1440),h=Math.floor(total/60),m=total%60;
+    return ('0'+h).slice(-2)+':'+('0'+m).slice(-2)+':00';
+  }
+  const s=String(v||'').trim();
+  const m=s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if(m)return ('0'+m[1]).slice(-2)+':'+m[2]+':'+(m[3]||'00');
+  return s;
+};
 
 function doGet(){return out_({ok:true,app:'asistencia',v:'11'});}
 function doPost(e){
@@ -370,6 +381,7 @@ function hojaLimpieza_(){
     const header=sh.getRange(1,1,1,LIMPIEZA_HEADERS.length).getDisplayValues()[0];
     if(LIMPIEZA_HEADERS.some((x,i)=>String(header[i]||'')!==x))
       throw new Error('La hoja EvidenciasLimpieza existe pero sus encabezados no coinciden.');
+    sh.getRange('C:C').setNumberFormat('@');
   }
   return sh;
 }
@@ -436,7 +448,7 @@ function limpiezaList_(r,p){
       if(matchFecha)fecha=matchFecha[1]+'-'+('0'+matchFecha[2]).slice(-2)+'-'+('0'+matchFecha[3]).slice(-2);
     }
     if(desde&&fecha<desde)return;if(hasta&&fecha>hasta)return;
-    out.push({id:String(v[0]),fecha,hora:String(v[2]),empleadoId:String(v[3]),empleado:String(v[4]),sucursal:suc,
+    out.push({id:String(v[0]),fecha,hora:horaLimpieza_(v[2]),empleadoId:String(v[3]),empleado:String(v[4]),sucursal:suc,
       areas:String(v[6]),otraArea:String(v[7]),comentarios:String(v[8]),
       fotos:[v[9],v[10],v[11],v[12],v[13],v[14],v[15],v[16],v[17],v[18]].map(x=>String(x||'')).filter(Boolean),
       cantidadFotos:+v[19]||0,recibido:hh_(v[20])});
@@ -460,6 +472,9 @@ function limpiezaPdf_(r,p){
     sh.getRange('A2').setValue('Periodo: '+r.desde+' a '+r.hasta+' | Sucursal: '+sucursal).setFontWeight('bold');
     const headers=['Fecha','Hora','Empleado','ID','Sucursal','Áreas','Otra área','Comentarios','Fotos'];
     sh.getRange(4,1,1,headers.length).setValues([headers]).setBackground('#374151').setFontColor('#ffffff').setFontWeight('bold');
+    sh.getRange('A:A').setNumberFormat('@');
+    sh.getRange('B:B').setNumberFormat('@');
+    sh.getRange('C:C').setNumberFormat('@');
     evidencias.forEach((x,i)=>{
       const links=x.fotos.map((url,n)=>'Foto '+(n+1)+' - '+url).join('\n');
       const row=[x.fecha,x.hora,x.empleado,x.empleadoId,x.sucursal,x.areas,x.otraArea,x.comentarios,links];
