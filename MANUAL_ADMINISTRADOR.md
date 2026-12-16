@@ -1,0 +1,90 @@
+# Manual para administradores
+
+## Funciones y alcance
+
+La cuenta de administrador puede consultar reportes de todas las sucursales, elegir el modo del reporte, administrar horarios de todas las sucursales y, desde un dispositivo con licencia de administración activa, dar de alta o editar empleados.
+
+Se usan dos páginas con la misma cuenta:
+
+- [Administración](./admin.html): empleados, horarios y seguimiento de solo lectura.
+- [Reporte de asistencia](./reporte.html): reportes PDF y resolución de revisiones.
+
+## Alta y edición de empleados
+
+Para editar empleados, usa un dispositivo con licencia de administración activa. Si la pantalla indica que solo tienes acceso de lectura, solicita al responsable técnico que habilite el dispositivo.
+
+1. Inicia sesión en `admin.html`.
+2. En **Alta o edición de empleado**, captura el ID de 3 a 12 letras o números. Usa el ID existente para editar un perfil.
+3. Completa nombre, sucursal, puesto y estado (**Alta** o **Baja**).
+4. Para un empleado nuevo, captura también entrada, salida y **Vigente desde**. La hora de entrada y salida deben ser distintas.
+5. Captura el rostro con **Capturar rostro (3 tomas)**, siguiendo las instrucciones y con buena iluminación. También puedes cargar una foto: se usa para obtener el descriptor y el formulario indica que el archivo de imagen no se guarda.
+6. Antes de guardar un descriptor facial, confirma que el empleado firmó el consentimiento expreso por escrito y marca la casilla correspondiente.
+7. Pulsa **Guardar empleado** y verifica el mensaje de éxito.
+
+Si aparece una advertencia de parecido facial con otra persona, verifica la identidad antes de continuar. Al cambiar un descriptor facial también debe existir consentimiento. Dar de baja a un empleado elimina su descriptor facial; si se reincorpora, será necesario capturarlo de nuevo.
+
+La creación de cuentas de administrador o gerente no se realiza desde este formulario. Solicita al responsable técnico que cree o cambie cuentas y roles; no edites manualmente los campos de hash o salt de la pestaña `admin`.
+
+## Vincular las cuentas para aprobar ajustes
+
+Cada cuenta de administrador o gerente que deba resolver ajustes de asistencia necesita estar vinculada a su propio empleado activo y a un rostro registrado:
+
+1. En Apps Script, el responsable autorizado ejecuta **una sola vez** `prepararVinculoCuentasAdmin()`.
+2. En la pestaña `admin`, completa la columna `I` (`EMPLEADO_ID`) con el ID correspondiente de `BD!A` para cada cuenta.
+3. Confirma que el empleado vinculado esté activo y tenga descriptor facial.
+
+La vinculación permite confirmar ajustes con contraseña y reconocimiento facial. Al aprobar o rechazar un ajuste, el aprobador vuelve a escribir su contraseña y completa el reto de cámara. No puede resolver una solicitud propia ni una solicitud del empleado vinculado a su cuenta. Si no se completa esta configuración, el resto de la revisión puede seguir disponible, pero no se podrán resolver ajustes de asistencia.
+
+No ejecutes `configuracionInicial()` en una hoja que ya esté en uso: es una función de instalación inicial.
+
+## Administrar horarios
+
+1. En `admin.html`, pulsa **Administrar horarios** y **Actualizar empleados**.
+2. Revisa los grupos por sucursal y el horario vigente de cada empleado.
+3. Pulsa **Editar horario**, captura entrada, salida y la fecha **Vigente desde**.
+4. Pulsa **Guardar horario** y verifica el resultado.
+
+El horario nuevo se aplica desde la fecha elegida y el historial anterior se conserva en `HorariosEmpleados`. La tolerancia de entrada es de 10 minutos. Verifica la fecha de vigencia antes de guardar, ya que el cambio puede afectar el cálculo de retardos de las fechas incluidas.
+
+## Reportes para todas las sucursales
+
+1. Inicia sesión en `reporte.html`.
+2. Elige la sucursal o **TODAS**.
+3. Elige semana, quincena o fechas personalizadas. Los periodos personalizados aceptan hasta 31 días.
+4. En **Mostrar**, elige:
+   - **Personal asignado a la sucursal:** empleados asignados a la sucursal seleccionada.
+   - **Registros hechos en la sucursal:** empleados que registraron marcas en esa sucursal.
+5. Pulsa **Generar PDF** y luego abre o descarga el archivo.
+
+El informe incluye marcas, horas trabajadas, tiempo extra registrado y autorizado, retardos e incidencias. Las incidencias completas se conservan como anexo. El retardo se calcula con el horario vigente por empleado; una justificación pendiente no lo exime y una aprobada aparece como justificada.
+
+## Resolver revisiones
+
+En `reporte.html`, abre **Revisiones de asistencia y tiempo extra** y pulsa **Actualizar pendientes**. Revisa los datos antes de resolver:
+
+- Las justificaciones se aprueban o rechazan.
+- El tiempo extra puede requerir indicar los minutos autorizados; el sistema limita el valor al máximo mostrado. Verifica la autorización interna antes de aprobar.
+- El tiempo extra registrado se aprueba o rechaza.
+- Los ajustes de asistencia requieren contraseña y verificación facial. La cuenta que solicitó el ajuste o el empleado al que corresponde no pueden resolverlo.
+- Las incidencias y secuencias se pueden marcar como revisadas o rechazar.
+
+En `admin.html`, **Seguimiento de revisiones** es únicamente de lectura. Las revisiones concluidas se muestran ahí solo durante el día de atención; sus datos permanecen en `Revisiones` y `Auditoria`.
+
+## Buscar detalles por fechas y sucursal
+
+En el libro de Google Sheets, abre **Detalle incidencias**, elige fechas en **Desde** y **Hasta** y una sucursal, y marca **Buscar**. También puedes usar el menú **Asistencia > Buscar detalles de incidencias**. La tabla queda filtrada para consulta e impresión. La búsqueda actualiza los registros coincidentes sin duplicarlos y conserva los demás detalles.
+
+## Hojas que deben conservarse
+
+- `BD`: empleados y datos de reconocimiento.
+- `Registros`: marcas recibidas; los registros históricos pueden estar en archivos `Registros AAAA`.
+- `HorariosEmpleados`: horarios e historial de vigencias.
+- `Revisiones`: solicitudes, justificaciones y decisiones.
+- `Auditoria`: historial de acciones administrativas.
+- `Detalle incidencias`: archivo consultable de detalles del reporte.
+
+No elimines ni reemplaces estas hojas para corregir una incidencia. Usa los formularios y flujos de la aplicación para mantener el historial. Protege el acceso al libro, a las cuentas y a los descriptores faciales conforme al aviso de privacidad.
+
+## Referencias operativas
+
+Consulta el [README del proyecto](./README.md) para instrucciones de instalación, respaldos, publicación y configuración técnica.
