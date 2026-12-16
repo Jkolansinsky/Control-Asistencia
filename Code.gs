@@ -14,6 +14,7 @@ const HORARIO_SEMANAL_HEADERS=['ID','ACTIVAR HORARIO','LUNES_A','MARTES_A','MIER
 const HORARIOS_EMPLEADO_HEADERS=['EMPLEADO_ID','ENTRADA','SALIDA','VIGENTE_DESDE','ACTUALIZADO','ACTUALIZADO_POR'];
 const RETARDO_TOLERANCIA_MIN=10;
 const REV_HEADERS=['ID_REVISION','TIPO','CREADO','EMPLEADO_ID','SUCURSAL','FECHA','HORA','MARCA','ESTADO','MOTIVO','OP_ID','DATOS_JSON','SOLICITADO_POR','REVISADO_POR','REVISADO','NOTA_REVISION'];
+const LIMPIEZA_HEADERS=['ID','FECHA','HORA','EMPLEADO_ID','EMPLEADO','SUCURSAL','AREAS','OTRA_AREA','COMENTARIOS','FOTO1','FOTO2','FOTO3','FOTO4','FOTO5','FOTO6','FOTO7','FOTO8','FOTO9','FOTO10','CANTIDAD_FOTOS','RECIBIDO'];
 class ApiError extends Error{constructor(c,m,x){super(m);this.code=c;this.extra=x||{};}}
 const ss_=()=>SpreadsheetApp.openById(CFG.CLIENT_SS), tz_=()=>Session.getScriptTimeZone();
 const out_=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -28,6 +29,8 @@ function doPost(e){
     if(a==='reporteLogin') return out_(Object.assign({ok:true},reporteLogin_(r)));
     if(a==='reportePdf') return out_(Object.assign({ok:true},reportePdf_(r,tok_(r.token,'rep'))));
     if(a==='estadoSistema') return out_(Object.assign({ok:true},estadoSistema_(tok_(r.token,'rep'))));
+    if(a==='limpiezaList') return out_(Object.assign({ok:true},limpiezaList_(r,tok_(r.token,'rep'))));
+    if(a==='limpiezaPdf') return out_(Object.assign({ok:true},limpiezaPdf_(r,tok_(r.token,'rep'))));
     if(a==='revisionesList') return out_(Object.assign({ok:true},revisionesList_(tok_(r.token,'rep'))));
     if(a==='auditoriaSeguimiento') return out_(Object.assign({ok:true},auditoriaSeguimiento_(tok_(r.token,'rep'))));
     if(a==='revisionesDecidir') return out_(Object.assign({ok:true},revisionesDecidir_(r,tok_(r.token,'rep'))));
@@ -40,6 +43,7 @@ function doPost(e){
       case 'solicitarJustificacion': res=solicitarJustificacion_(r,lic); break;
       case 'marcasAjusteFecha': res=marcasAjusteFecha_(r); break;
       case 'solicitarAjusteAsistencia': res=solicitarAjusteAsistencia_(r); break;
+      case 'guardarEvidenciaLimpieza': res=guardarEvidenciaLimpieza_(r,lic); break;
       case 'adminLogin': res=adminLogin_(r,lic); break;
       case 'guardarEmpleado': {
         const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
@@ -351,6 +355,119 @@ function hojaAuditoria_(){
 }
 function audit_(usuario,accion,id,opId,detalle){
   hojaAuditoria_().appendRow([new Date(),usuario||'sistema',accion,id||'',opId||'',String(detalle||'').slice(0,2000)]);
+}
+function hojaLimpieza_(){
+  const ss=ss_();let sh=ss.getSheetByName('EvidenciasLimpieza');
+  if(!sh){
+    sh=ss.insertSheet('EvidenciasLimpieza');
+    sh.getRange(1,1,1,LIMPIEZA_HEADERS.length).setValues([LIMPIEZA_HEADERS]);
+    sh.setFrozenRows(1);
+    sh.getRange('A:A').setNumberFormat('@');
+    sh.getRange('B:B').setNumberFormat('yyyy-mm-dd');
+    sh.getRange('C:C').setNumberFormat('@');
+    sh.getRange('J:M').setNumberFormat('@');
+  }else{
+    const header=sh.getRange(1,1,1,LIMPIEZA_HEADERS.length).getDisplayValues()[0];
+    if(LIMPIEZA_HEADERS.some((x,i)=>String(header[i]||'')!==x))
+      throw new Error('La hoja EvidenciasLimpieza existe pero sus encabezados no coinciden.');
+  }
+  return sh;
+}
+function carpetaFotosLimpieza_(sucursal,fecha){
+  const file=DriveApp.getFileById(CFG.CLIENT_SS),parents=file.getParents();
+  const root=parents.hasNext()?parents.next():DriveApp.getRootFolder();
+  const nombreRaiz='Fotos Limpieza',foundRaiz=root.getFoldersByName(nombreRaiz);
+  const raiz=foundRaiz.hasNext()?foundRaiz.next():root.createFolder(nombreRaiz);
+  const sucN=String(sucursal||'Sin sucursal').replace(/[\\/:*?"<>|]/g,' ').trim()||'Sin sucursal';
+  const foundSuc=raiz.getFoldersByName(sucN),carpetaSuc=foundSuc.hasNext()?foundSuc.next():raiz.createFolder(sucN);
+  const foundFecha=carpetaSuc.getFoldersByName(fecha),carpetaFecha=foundFecha.hasNext()?foundFecha.next():carpetaSuc.createFolder(fecha);
+  return carpetaFecha;
+}
+function guardarEvidenciaLimpieza_(r,lic){
+  const id=String(r.empleadoId||'').trim().toUpperCase();
+  const emp=empMap_()[id];
+  if(!emp||!emp.a) throw new ApiError('NO_EMP','El empleado no existe o está dado de baja.');
+  const areas=Array.isArray(r.areas)?r.areas.map(x=>String(x||'').trim()).filter(Boolean):[];
+  if(!areas.length) throw new ApiError('BAD','Selecciona al menos un área de limpieza.');
+  const otra=String(r.otraArea||'').trim();
+  if(areas.indexOf('Otra area')>=0&&!otra) throw new ApiError('BAD','Escribe el nombre del área personalizada.');
+  const fotos=Array.isArray(r.fotos)?r.fotos:[];
+  if(fotos.length<3) throw new ApiError('BAD','Se requieren mínimo 3 fotografías.');
+  if(fotos.length>10) throw new ApiError('BAD','Máximo 10 fotografías.');
+  const ahora=new Date(),fecha=fk_(ahora),hora=Utilities.formatDate(ahora,tz_(),'HH:mm:ss');
+  const sucursal=String(emp.s||r.sucursal||'').trim();
+  const opId=String(r.opId||Utilities.getUuid()).trim(),lock=LockService.getScriptLock();
+  lock.waitLock(20000);
+  try{
+    const sh=hojaLimpieza_(),last=sh.getLastRow();
+    if(last>=2&&sh.getRange(2,1,last-1,1).getDisplayValues().some(x=>String(x[0])===opId))
+      return {id:opId,duplicado:true};
+    const carpeta=carpetaFotosLimpieza_(sucursal,fecha),urls=[];
+    fotos.forEach((foto,i)=>{
+      const data=String(foto.data||'').replace(/^data:image\/[^;]+;base64,/,'');
+      if(!data) throw new ApiError('BAD','Una fotografía no contiene datos válidos.');
+      const blob=Utilities.newBlob(Utilities.base64Decode(data),'image/jpeg',(id+'_'+fecha+'_'+hora.replace(/:/g,'')+'_'+(i+1)+'.jpg').replace(/\s/g,'_'));
+      const file=carpeta.createFile(blob);file.setSharing(DriveApp.Access.ANYONE_WITH_LINK,DriveApp.Permission.VIEW);
+      urls.push(file.getUrl());
+    });
+    while(urls.length<10)urls.push('');
+    sh.appendRow([opId,fecha,hora,id,String(emp.n||''),sucursal,areas.join(' | '),otra,String(r.comentarios||'').slice(0,2000)].concat(urls).concat([fotos.length,ahora]));
+    audit_(String(lic.lic||'empleado'),'ENVIAR_EVIDENCIA_LIMPIEZA',id,opId,JSON.stringify({sucursal,areas,otra,cantidadFotos:fotos.length}));
+    return {id:opId,fecha,hora,cantidadFotos:fotos.length,urls};
+  }finally{lock.releaseLock();}
+}
+function limpiezaList_(r,p){
+  if(p.rol!=='admin'&&p.rol!=='gerente') throw new ApiError('AUTH_ADMIN','Sin permiso para consultar evidencias.');
+  const sh=hojaLimpieza_(),last=sh.getLastRow();
+  if(last<2)return {evidencias:[]};
+  const rows=sh.getRange(2,1,last-1,LIMPIEZA_HEADERS.length).getValues(),out=[];
+  const desde=String(r.desde||''),hasta=String(r.hasta||''),sucursal=String(r.sucursal||'TODAS').trim().toUpperCase();
+  const empleado=String(r.empleadoId||'').trim().toUpperCase();
+  rows.forEach(v=>{
+    const suc=String(v[5]||'').trim();
+    if(p.rol==='gerente'&&suc.toUpperCase()!==String(p.suc||'').toUpperCase())return;
+    if(sucursal!=='TODAS'&&suc.toUpperCase()!==sucursal)return;
+    if(empleado&&String(v[3]).trim().toUpperCase()!==empleado)return;
+    const fecha=String(v[1]||'');
+    if(desde&&fecha<desde)return;if(hasta&&fecha>hasta)return;
+    out.push({id:String(v[0]),fecha,hora:String(v[2]),empleadoId:String(v[3]),empleado:String(v[4]),sucursal:suc,
+      areas:String(v[6]),otraArea:String(v[7]),comentarios:String(v[8]),
+      fotos:[v[9],v[10],v[11],v[12],v[13],v[14],v[15],v[16],v[17],v[18]].map(x=>String(x||'')).filter(Boolean),
+      cantidadFotos:+v[19]||0,recibido:hh_(v[20])});
+  });
+  return {evidencias:out.reverse()};
+}
+function limpiezaPdf_(r,p){
+  const c=CacheService.getScriptCache(),kl='PDF-LIMP:'+p.u;
+  if(c.get(kl)) throw new ApiError('WAIT','Espera unos segundos antes de generar otro reporte.');
+  c.put(kl,'1',20);
+  const iso=/^\d{4}-\d{2}-\d{2}$/;
+  if(!iso.test(String(r.desde||''))||!iso.test(String(r.hasta||''))) throw new ApiError('BAD','Fechas inválidas');
+  if(r.desde>r.hasta) throw new ApiError('BAD','La fecha inicial no puede ser posterior a la final.');
+  const sucursal=p.rol==='gerente'?p.suc:(String(r.sucursal||'TODAS').trim()||'TODAS');
+  const res=limpiezaList_(Object.assign({},r,{sucursal}),p),evidencias=res.evidencias||[];
+  if(!evidencias.length) throw new ApiError('EMPTY','No hay evidencias en el rango seleccionado.');
+  const tmp=SpreadsheetApp.create('tmp-limpieza-'+Date.now());
+  try{
+    const sh=tmp.getSheets()[0];sh.setName('Evidencias');
+    sh.getRange('A1').setValue('Reporte de evidencia de limpieza').setFontSize(16).setFontWeight('bold');
+    sh.getRange('A2').setValue('Periodo: '+r.desde+' a '+r.hasta+' | Sucursal: '+sucursal).setFontWeight('bold');
+    const headers=['Fecha','Hora','Empleado','ID','Sucursal','Áreas','Otra área','Comentarios','Fotos'];
+    sh.getRange(4,1,1,headers.length).setValues([headers]).setBackground('#374151').setFontColor('#ffffff').setFontWeight('bold');
+    evidencias.forEach((x,i)=>{
+      const links=x.fotos.map((url,n)=>'Foto '+(n+1)+' - '+url).join('\n');
+      const row=[x.fecha,x.hora,x.empleado,x.empleadoId,x.sucursal,x.areas,x.otraArea,x.comentarios,links];
+      sh.getRange(5+i,1,1,row.length).setValues([row]);
+      sh.getRange(5+i,9).setWrap(true);
+    });
+    sh.setFrozenRows(4);sh.setColumnWidth(1,90);sh.setColumnWidth(2,70);sh.setColumnWidths(3,3,130);
+    sh.setColumnWidth(6,220);sh.setColumnWidth(8,220);sh.setColumnWidth(9,300);
+    SpreadsheetApp.flush();
+    const url='https://docs.google.com/spreadsheets/d/'+tmp.getId()+'/export?format=pdf&size=letter&portrait=true&fitw=true&gridlines=false&sheetnames=false&printtitle=false&pagenumbers=true&top_margin=0.3&bottom_margin=0.3&left_margin=0.3&right_margin=0.3';
+    const resp=UrlFetchApp.fetch(url,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
+    if(resp.getResponseCode()!==200) throw new ApiError('PDF','No se pudo generar el PDF.');
+    return {pdf:Utilities.base64Encode(resp.getBlob().getBytes()),nombre:'Limpieza_'+sucursal.replace(/\W+/g,'')+'_'+r.desde+'_a_'+r.hasta+'.pdf'};
+  }finally{try{DriveApp.getFileById(tmp.getId()).setTrashed(true);}catch(e){}}
 }
 function nuevaRevision_(x){
   const id=Utilities.getUuid(),sh=hojaRevisiones_();
@@ -1050,7 +1167,7 @@ function configuracionInicial(){
   reg.getRange('A2:A').setNumberFormat('@');
   ss.getSheetByName('BD').getRange(1,9,1,3).setValues([['descriptor','actualizado','consentimiento']]);
   ss.getSheetByName('admin').getRange(1,5,1,5).setValues([['Hash','Salt','Rol','Sucursal','EMPLEADO_ID']]);
-  hojaRevisiones_();hojaAuditoria_();
+  hojaRevisiones_();hojaAuditoria_();hojaLimpieza_();
   instalarDisparadores(); if(!ss.getSheetByName('Reporte')) prepararReporte();
   bump_(); Logger.log('Listo. Ahora implementa la web app.');
 }

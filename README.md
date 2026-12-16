@@ -1,5 +1,11 @@
 # Control de Asistencia v11
 
+## Manuales de operación
+
+- [Manual para empleados](./MANUAL_EMPLEADO.md)
+- [Manual para gerentes](./MANUAL_GERENTE.md)
+- [Manual para administradores](./MANUAL_ADMINISTRADOR.md)
+
 ## Apps Script
 
 1. Copia `Code.gs`, `Horarios.gs`, `Reporte.gs` y `Archivo.gs` al proyecto Apps Script.
@@ -19,6 +25,7 @@ El respaldo diario se guarda en la carpeta `Respaldos_Control_Asistencia` junto 
 3. Activa cada dispositivo con internet y espera a que se descarguen los recursos antes de probar sin conexión.
 4. No necesitas cargar turnos para la operación nueva. El empleado registra entrada, comida, salida normal y, si corresponde, entrada y salida de tiempo extra.
 5. Después de que la cámara identifica al empleado, este puede solicitar en `index.html` agregar una checada omitida o corregir una marca existente. Gerentes y administradores revisan y aprueban o rechazan la solicitud desde `reporte.html`, confirmando de nuevo la contraseña y el rostro vinculado a su cuenta. El sistema bloquea que la cuenta vinculada al mismo ID del empleado resuelva el ajuste. El movimiento de cabeza se comprueba en el navegador; es un control adicional, no una prueba antifraude infalible. En `admin.html`, ambos roles pueden consultar el seguimiento por sucursal en modo de solo lectura; gerentes quedan limitados a su sucursal.
+6. En `evidencia-limpieza.html`, el empleado puede reconocer su rostro y registrar una o varias áreas limpiadas. Puede usar el área **Otra area** si escribe el nombre que falta. Se requieren al menos 3 fotografías. Las fotos se guardan en `Fotos Limpieza/<Sucursal>/<Fecha>/`; el detalle queda en `EvidenciasLimpieza`. Gerentes y administradores pueden consultar y generar el reporte PDF por fecha, sucursal y empleado desde la pestaña **Reportes PDF**.
 
 ## Operación sin turnos
 

@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>MANUAL_GERENTE.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+body {
+	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+	font-size: var(--vscode-markdown-font-size, 14px);
+	padding: 0 26px;
+	line-height: var(--vscode-markdown-line-height, 22px);
+	word-wrap: break-word;
+}
+
+#code-csp-warning {
+	position: fixed;
+	top: 0;
+	right: 0;
+	color: white;
+	margin: 16px;
+	text-align: center;
+	font-size: 12px;
+	font-family: sans-serif;
+	background-color:#444444;
+	cursor: pointer;
+	padding: 6px;
+	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
+}
+
+#code-csp-warning:hover {
+	text-decoration: none;
+	background-color:#007acc;
+	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
+}
+
+body.scrollBeyondLastLine {
+	margin-bottom: calc(100vh - 22px);
+}
+
+body.showEditorSelection .code-line {
+	position: relative;
+}
+
+body.showEditorSelection .code-active-line:before,
+body.showEditorSelection .code-line:hover:before {
+	content: "";
+	display: block;
+	position: absolute;
+	top: 0;
+	left: -12px;
+	height: 100%;
+}
+
+body.showEditorSelection li.code-active-line:before,
+body.showEditorSelection li.code-line:hover:before {
+	left: -30px;
+}
+
+.vscode-light.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.15);
+}
+
+.vscode-light.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.40);
+}
+
+.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-dark.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.4);
+}
+
+.vscode-dark.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.60);
+}
+
+.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-high-contrast.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 160, 0, 0.7);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 160, 0, 1);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+a {
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+a:focus,
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 1px solid -webkit-focus-ring-color;
+	outline-offset: -1px;
+}
+
+hr {
+	border: 0;
+	height: 2px;
+	border-bottom: 2px solid;
+}
+
+h1 {
+	padding-bottom: 0.3em;
+	line-height: 1.2;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+}
+
+h1, h2, h3 {
+	font-weight: normal;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+table > thead > tr > th {
+	text-align: left;
+	border-bottom: 1px solid;
+}
+
+table > thead > tr > th,
+table > thead > tr > td,
+table > tbody > tr > th,
+table > tbody > tr > td {
+	padding: 5px 10px;
+}
+
+table > tbody > tr + tr > td {
+	border-top: 1px solid;
+}
+
+blockquote {
+	margin: 0 7px 0 5px;
+	padding: 0 16px 0 10px;
+	border-left-width: 5px;
+	border-left-style: solid;
+}
+
+code {
+	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+	font-size: 1em;
+	line-height: 1.357em;
+}
+
+body.wordWrap pre {
+	white-space: pre-wrap;
+}
+
+pre:not(.hljs),
+pre.hljs code > div {
+	padding: 16px;
+	border-radius: 3px;
+	overflow: auto;
+}
+
+pre code {
+	color: var(--vscode-editor-foreground);
+	tab-size: 4;
+}
+
+/** Theming */
+
+.vscode-light pre {
+	background-color: rgba(220, 220, 220, 0.4);
+}
+
+.vscode-dark pre {
+	background-color: rgba(10, 10, 10, 0.4);
+}
+
+.vscode-high-contrast pre {
+	background-color: rgb(0, 0, 0);
+}
+
+.vscode-high-contrast h1 {
+	border-color: rgb(0, 0, 0);
+}
+
+.vscode-light table > thead > tr > th {
+	border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light h1,
+.vscode-light hr,
+.vscode-light table > tbody > tr + tr > td {
+	border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark h1,
+.vscode-dark hr,
+.vscode-dark table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+</style>
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+
+<style>
+/*
+ * Markdown PDF CSS
+ */
+
+ body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+	padding: 0 12px;
+}
+
+pre {
+	background-color: #f8f8f8;
+	border: 1px solid #cccccc;
+	border-radius: 3px;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+pre:not(.hljs) {
+	padding: 23px;
+	line-height: 19px;
+}
+
+blockquote {
+	background: rgba(127, 127, 127, 0.1);
+	border-color: rgba(0, 122, 204, 0.5);
+}
+
+.emoji {
+	height: 1.4em;
+}
+
+code {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+/* for inline code */
+:not(pre):not(.hljs) > code {
+	color: #C9AE75; /* Change the old color so it seems less like an error */
+	font-size: inherit;
+}
+
+/* Page Break : use <div class="page"/> or <div class="page"></div> to insert page break
+-------------------------------------------------------- */
+.page {
+	page-break-after: always;
+}
+
+</style>
+
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="manual-para-gerentes">Manual para gerentes</h1>
+<h2 id="alcance-del-gerente">Alcance del gerente</h2>
+<p>Tu cuenta está limitada a la sucursal asignada. Puedes consultar y editar horarios de empleados de esa sucursal, revisar sus reportes y atender solicitudes pendientes. No puedes cambiar a otra sucursal desde el reporte.</p>
+<p>Se usan dos páginas con la misma cuenta:</p>
+<ul>
+<li><a href="./admin.html">Administración</a>: horarios y seguimiento de solo lectura.</li>
+<li><a href="./reporte.html">Reporte de asistencia</a>: reportes PDF y resolución de revisiones.</li>
+</ul>
+<h2 id="administrar-horarios">Administrar horarios</h2>
+<ol>
+<li>Abre <code>admin.html</code> e inicia sesión con tu usuario y contraseña.</li>
+<li>Pulsa <strong>Administrar horarios</strong> y después <strong>Actualizar empleados</strong>.</li>
+<li>Busca al empleado de tu sucursal y pulsa <strong>Editar horario</strong>.</li>
+<li>Captura la hora de entrada, la hora de salida y la fecha <strong>Vigente desde</strong>.</li>
+<li>Pulsa <strong>Guardar horario</strong> y confirma el mensaje de éxito.</li>
+</ol>
+<p>El horario nuevo aplica desde la fecha indicada; los anteriores se conservan en el historial. Confirma la fecha antes de guardar, especialmente si el cambio debe iniciar en una fecha pasada. La tolerancia para la entrada es de 10 minutos: por ejemplo, con horario de 08:00, una entrada a las 08:10 no genera retardo y una a las 08:15 genera 5 minutos.</p>
+<p>Los gerentes solo pueden consultar empleados activos de su sucursal. Si el horario no aparece o el empleado pertenece a otra sucursal, solicita apoyo a un administrador.</p>
+<h2 id="consultar-el-seguimiento">Consultar el seguimiento</h2>
+<p>En <code>admin.html</code>, <strong>Seguimiento de revisiones</strong> muestra solicitudes agrupadas por sucursal y estado. Pulsa <strong>Actualizar seguimiento</strong> para volver a cargar la lista. Esta pantalla es de solo lectura; para responder una solicitud debes usar <code>reporte.html</code>.</p>
+<p>Las solicitudes pendientes permanecen visibles. Las revisiones completadas aparecen en este seguimiento solo durante el día en que se atendieron; el historial no se borra y permanece en las hojas <code>Revisiones</code> y <code>Auditoria</code>.</p>
+<h2 id="generar-un-reporte-pdf">Generar un reporte PDF</h2>
+<ol>
+<li>Abre <code>reporte.html</code> e inicia sesión.</li>
+<li>Verifica que aparezca tu sucursal. La selección está bloqueada para el gerente.</li>
+<li>Elige un periodo: semana actual o anterior (jueves a miércoles), quincena actual o anterior, o captura fechas en <strong>Del</strong> y <strong>Al</strong>.</li>
+<li>Para fechas personalizadas, usa un rango de hasta 31 días.</li>
+<li>Pulsa <strong>Generar PDF</strong> y espera. Después elige <strong>Abrir PDF</strong> o <strong>Descargar</strong>.</li>
+</ol>
+<p>El reporte muestra marcas, asistencia, horas trabajadas, tiempo extra registrado y autorizado, retardos e incidencias. La fila <strong>Incidencias (ver hoja)</strong> muestra un conteo compacto; el detalle está en el anexo.</p>
+<p>El cálculo de retardo usa el horario individual vigente para la fecha. Una justificación pendiente no elimina el retardo; una aprobada se muestra como justificada y no suma al total de retardos.</p>
+<h2 id="revisar-solicitudes-y-autorizaciones">Revisar solicitudes y autorizaciones</h2>
+<ol>
+<li>En <code>reporte.html</code>, pulsa <strong>Revisiones de asistencia y tiempo extra</strong>.</li>
+<li>Pulsa <strong>Actualizar pendientes</strong> y abre la solicitud que corresponda.</li>
+<li>Revisa empleado, sucursal, fecha, marca y motivo antes de decidir.</li>
+<li>Usa la acción correspondiente:
+<ul>
+<li><strong>Justificación del empleado:</strong> aprobar o rechazar.</li>
+<li><strong>Tiempo extra:</strong> si aparece el campo de minutos, captura los minutos que autorizas sin superar el máximo mostrado, o rechaza la solicitud.</li>
+<li><strong>Tiempo extra registrado:</strong> aprobar o rechazar el tiempo extra registrado.</li>
+<li><strong>Solicitud de ajuste de asistencia:</strong> aprobar o rechazar. Al decidir, vuelve a escribir tu contraseña y completa la verificación facial solicitada.</li>
+<li><strong>Incidencia o secuencia:</strong> marca como revisada o recházala, según corresponda.</li>
+</ul>
+</li>
+<li>Comprueba el mensaje de confirmación. Si la solicitud ya fue atendida, actualiza la lista.</li>
+</ol>
+<p>Los ajustes de asistencia deben ser resueltos por otra persona autorizada: el sistema impide que la misma cuenta o el ID de empleado vinculado resuelva su propio ajuste. Para aprobar o rechazar ajustes, tu cuenta debe estar vinculada a un ID de empleado activo con descriptor facial en <code>admin!I</code>. Si falta esa vinculación, contacta al administrador.</p>
+<h2 id="buscar-detalles-para-imprimir">Buscar detalles para imprimir</h2>
+<p>Si tienes acceso al libro de Google Sheets:</p>
+<ol>
+<li>Abre la pestaña <strong>Detalle incidencias</strong>.</li>
+<li>Selecciona <strong>Desde</strong>, <strong>Hasta</strong> y <strong>Sucursal</strong>.</li>
+<li>Marca la casilla <strong>Buscar</strong> o usa <strong>Asistencia &gt; Buscar detalles de incidencias</strong>.</li>
+<li>Imprime la tabla filtrada con las opciones de impresión de Google Sheets.</li>
+</ol>
+<p>La pestaña conserva los detalles anteriores; la búsqueda no elimina el historial.</p>
+<h2 id="buenas-prácticas">Buenas prácticas</h2>
+<ul>
+<li>Verifica sucursal, periodo y motivo antes de aprobar o rechazar.</li>
+<li>No resuelvas solicitudes fuera de tu sucursal ni compartas tu contraseña.</li>
+<li>La pantalla de seguimiento de <code>admin.html</code> no sustituye la resolución en <code>reporte.html</code>.</li>
+<li>No borres ni alteres manualmente las hojas de historial para corregir una marca; usa el flujo de ajuste.</li>
+</ul>
+
+</body>
+</html>

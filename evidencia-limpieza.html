@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Evidencia de limpieza</title><meta name="theme-color" content="#E60012"><link rel="stylesheet" href="styles.css">
+<script src="face-api.js"></script>
+</head><body>
+<main class="module-wrap">
+  <div class="module-card">
+    <div class="module-top"><h2>🧹 Evidencia de limpieza</h2><a class="chip" href="index.html">← Reloj checador</a></div>
+    <div class="module-tabs">
+      <button id="tabEmployee" class="btn-choice">Registrar evidencia</button>
+      <button id="tabReports" class="btn-neutral">Reportes PDF</button>
+    </div>
+
+    <section id="employeeSection">
+      <div id="employeeStatus" role="status" class="chip">Cargando…</div>
+      <div class="cam scan" id="cleanupCam" style="height:280px;margin-top:10px"><video id="cleanupVideo" playsinline muted autoplay></video></div>
+      <div id="cleanupForm" hidden>
+        <h3 id="employeeName"></h3>
+        <p id="employeeBranch" style="color:var(--mu)"></p>
+        <p><strong>Áreas limpiadas</strong></p>
+        <div id="areasGrid" class="areas-grid"></div>
+        <label id="otherAreaLabel" hidden>Especifica el área <input id="otherArea" maxlength="100" placeholder="Escribe el área que falta"></label>
+        <label>Comentarios <textarea id="comments" rows="3" maxlength="2000" placeholder="Comentarios opcionales"></textarea></label>
+        <label>Fotografías (mínimo 3) <input id="photoInput" type="file" accept="image/*" capture="environment" multiple></label>
+        <p id="photoCount" class="photo-count">Fotos agregadas: 0</p>
+        <div id="photoGrid" class="photo-grid"></div>
+        <button id="sendEvidence" class="btn-positive">Enviar evidencia</button>
+        <p id="sendStatus" role="status"></p>
+      </div>
+    </section>
+
+    <section id="reportLogin" hidden>
+      <h3>Acceso de reportes</h3>
+      <input id="reportUser" placeholder="Usuario" autocomplete="username">
+      <input id="reportPassword" type="password" placeholder="Contraseña" autocomplete="current-password">
+      <button id="reportEnter" class="btn-info">Entrar</button>
+      <p id="loginStatus" role="status"></p>
+    </section>
+
+    <section id="reportSection" hidden>
+      <h3>Reportes por fecha</h3>
+      <label>Sucursal <select id="reportBranch"></select></label>
+      <div class="row">
+        <label>Del <input id="reportFrom" type="date"></label>
+        <label>Al <input id="reportTo" type="date"></label>
+      </div>
+      <div class="row">
+        <button id="searchEvidence" class="btn-info">Buscar</button>
+        <button id="generatePdf" class="btn-positive">Ver PDF e imprimir</button>
+      </div>
+      <p id="reportStatus" role="status"></p>
+      <div id="evidenceTable" class="evidence-table"></div>
+      <div id="pdfActions" class="row" hidden>
+        <a id="openPdf" class="chip" target="_blank">Abrir PDF</a>
+        <a id="downloadPdf" class="chip">Descargar PDF</a>
+      </div>
+      <button id="reportLogout" class="btn-neutral">Salir</button>
+    </section>
+  </div>
+</main>
+<script type="module">
+import {CFG,call,sync,login,loadFace,describe,match} from './core.js';
+const $=i=>document.getElementById(i),pause=ms=>new Promise(r=>setTimeout(r,ms));
+const AREAS=['Barrer','Trapear','Estacionamiento','Limpieza de Maquinas','Limpieza de Ciber','Lavado de Baño','Limpieza de Mostrador','Papeleria','Area de engargolados','Acomodar Merma','Limpieza Cirtales y Pasillo','Lavado de piso tachonado','Filtros de Aire','Bodega','Planta alta','Otra area'];
+let employees=[],selectedEmployee=null,photos=[],stream=null,reportToken=sessionStorage.getItem('limpieza_rep_token'),reportInfo=JSON.parse(sessionStorage.getItem('limpieza_rep_info')||'null');
+
+function showTab(tab){
+  $('tabEmployee').className=tab==='employee'?'btn-choice':'btn-neutral';
+  $('tabReports').className=tab==='reports'?'btn-choice':'btn-neutral';
+  $('employeeSection').hidden=tab!=='employee';
+  $('reportLogin').hidden=tab!=='reports'||!!reportToken;
+  $('reportSection').hidden=tab!=='reports'||!reportToken;
+}
+$('tabEmployee').onclick=()=>showTab('employee');
+$('tabReports').onclick=()=>showTab('reports');
+
+AREAS.forEach(area=>{
+  const label=document.createElement('label');label.className='area-option';
+  const input=document.createElement('input');input.type='checkbox';input.value=area;
+  input.onchange=()=>{$('otherAreaLabel').hidden=!Array.from($('areasGrid').querySelectorAll('input:checked')).some(x=>x.value==='Otra area');};
+  label.append(input,document.createTextNode(area));$('areasGrid').append(label);
+});
+
+async function bootEmployee(){
+  const lic=localStorage.getItem('ac_lic');
+  if(!lic){$('employeeStatus').textContent='Activa primero el dispositivo en el reloj checador.';return;}
+  const loginResult=await login(lic);
+  if(!loginResult.ok&&loginResult.code!=='NET'){ $('employeeStatus').textContent='❌ '+(loginResult.msg||'El dispositivo no está activo.');return;}
+  try{
+    await loadFace();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+    const video=$('cleanupVideo');video.srcObject=stream;await video.play();
+    const data=await sync();employees=(data.empleados||[]).map(e=>({...e,d:(typeof e.d==='string'?JSON.parse(e.d):e.d)}));
+    if(!employees.length){$('employeeStatus').textContent='No hay empleados registrados.';return;}
+    $('employeeStatus').textContent='Mira de frente a la cámara';
+    scanEmployee(video);
+  }catch(e){$('employeeStatus').textContent='❌ '+(e.message||'No se pudo iniciar la cámara.');}
+}
+async function scanEmployee(video){
+  while(!$('cleanupForm').hidden||!selectedEmployee){
+    if($('employeeSection').hidden){await pause(300);continue;}
+    try{
+      const face=await describe(video);
+      if(face){
+        const result=match(Array.from(face.descriptor),employees);
+        if(result&&result.dist<=CFG.UMBRAL){
+          selectedEmployee=result.emp;
+          $('employeeStatus').textContent='Empleado reconocido';
+          $('employeeName').textContent=result.emp.nombre;
+          $('employeeBranch').textContent='Sucursal: '+result.emp.sucursal;
+          $('cleanupForm').hidden=false;$('cleanupCam').hidden=true;
+          if(stream)stream.getTracks().forEach(track=>track.stop());
+          break;
+        }
+      }
+    }catch(e){}
+    await pause(350);
+  }
+}
+
+async function resizePhoto(file){
+  const bitmap=await createImageBitmap(file);
+  const max=1280,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/jpeg',0.72);
+}
+$('photoInput').onchange=async()=>{
+  const files=Array.from($('photoInput').files||[]);
+  if(!files.length)return;
+  if(photos.length+files.length>10){$('sendStatus').textContent='Máximo 10 fotografías.';return;}
+  $('sendStatus').textContent='Procesando fotografías…';
+  for(const file of files){photos.push({data:await resizePhoto(file),name:file.name});}
+  renderPhotos();$('sendStatus').textContent='';
+};
+function renderPhotos(){
+  $('photoCount').textContent='Fotos agregadas: '+photos.length+(photos.length<3?' (faltan '+(3-photos.length)+')':'');
+  $('photoGrid').innerHTML='';
+  photos.forEach((photo,i)=>{
+    const wrap=document.createElement('div');
+    const img=document.createElement('img');img.src=photo.data;
+    const remove=document.createElement('button');remove.type='button';remove.className='btn-neutral';remove.textContent='Eliminar';
+    remove.onclick=()=>{photos.splice(i,1);renderPhotos();};
+    wrap.append(img,remove);$('photoGrid').append(wrap);
+  });
+}
+$('sendEvidence').onclick=async()=>{
+  if(!selectedEmployee)return;
+  const areas=Array.from($('areasGrid').querySelectorAll('input:checked')).map(x=>x.value);
+  if(!areas.length){$('sendStatus').textContent='Selecciona al menos un área.';return;}
+  if(areas.includes('Otra area')&&!$('otherArea').value.trim()){$('sendStatus').textContent='Escribe el nombre del área personalizada.';return;}
+  if(photos.length<3){$('sendStatus').textContent='Agrega mínimo 3 fotografías.';return;}
+  $('sendEvidence').disabled=true;$('sendStatus').textContent='Subiendo evidencia…';
+  const result=await call('guardarEvidenciaLimpieza',{empleadoId:selectedEmployee.id,sucursal:selectedEmployee.sucursal,
+    areas,otraArea:$('otherArea').value.trim(),comentarios:$('comments').value.trim(),fotos:photos,opId:crypto.randomUUID()});
+  $('sendEvidence').disabled=false;
+  if(!result.ok){$('sendStatus').textContent='❌ '+(result.msg||'No se pudo enviar.');return;}
+  $('sendStatus').textContent='✅ Evidencia enviada correctamente.';
+  photos=[];renderPhotos();$('comments').value='';$('otherArea').value='';
+  $('areasGrid').querySelectorAll('input').forEach(x=>x.checked=false);$('otherAreaLabel').hidden=true;
+};
+
+async function reportApi(action,data={}){
+  const response=await fetch(CFG.API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify({action,token:reportToken,...data})});
+  return response.json();
+}
+$('reportEnter').onclick=async()=>{
+  $('loginStatus').textContent='Validando…';
+  const response=await fetch(CFG.API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify({action:'reporteLogin',usuario:$('reportUser').value.trim(),password:$('reportPassword').value})});
+  const result=await response.json();
+  if(!result.ok){$('loginStatus').textContent='❌ '+result.msg;return;}
+  reportToken=result.token;reportInfo=result;sessionStorage.setItem('limpieza_rep_token',reportToken);sessionStorage.setItem('limpieza_rep_info',JSON.stringify(result));
+  prepareReport();showTab('reports');
+};
+function prepareReport(){
+  $('reportBranch').innerHTML='';
+  reportInfo.sucursales.forEach(s=>$('reportBranch').add(new Option(s,s)));
+  $('reportBranch').disabled=reportInfo.rol!=='admin';
+  if(!$('reportFrom').value){const now=new Date();$('reportFrom').value=now.toLocaleDateString('sv');$('reportTo').value=$('reportFrom').value;}
+}
+$('reportLogout').onclick=()=>{sessionStorage.removeItem('limpieza_rep_token');sessionStorage.removeItem('limpieza_rep_info');reportToken=null;reportInfo=null;$('reportPassword').value='';showTab('reports');};
+$('searchEvidence').onclick=async()=>{
+  $('reportStatus').textContent='Buscando…';
+  const result=await reportApi('limpiezaList',{desde:$('reportFrom').value,hasta:$('reportTo').value,sucursal:$('reportBranch').value});
+  if(!result.ok){$('reportStatus').textContent='❌ '+result.msg;return;}
+  const table=$('evidenceTable');table.innerHTML='';
+  if(!result.evidencias.length){$('reportStatus').textContent='Sin evidencias en el rango.';return;}
+  $('reportStatus').textContent=result.evidencias.length+' evidencia(s)';
+  result.evidencias.forEach(x=>{
+    const row=document.createElement('article');row.className='evidence-row';
+    row.innerHTML='<strong>'+x.empleado+'</strong><span>'+x.fecha+' · '+x.hora+' · '+x.sucursal+'</span>'+
+      '<span><strong>Áreas:</strong> '+x.areas+(x.otraArea?' · Otra: '+x.otraArea:'')+'</span>'+
+      '<span>'+x.comentarios+'</span>';
+    const links=document.createElement('div');links.className='photo-links';
+    x.fotos.forEach((url,i)=>{const a=document.createElement('a');a.className='chip';a.href=url;a.target='_blank';a.textContent='Foto '+(i+1);links.append(a);});
+    row.append(links);table.append(row);
+  });
+};
+$('generatePdf').onclick=async()=>{
+  $('generatePdf').disabled=true;$('pdfActions').hidden=true;$('reportStatus').textContent='Generando PDF…';
+  const result=await reportApi('limpiezaPdf',{desde:$('reportFrom').value,hasta:$('reportTo').value,sucursal:$('reportBranch').value});
+  $('generatePdf').disabled=false;
+  if(!result.ok){$('reportStatus').textContent='❌ '+result.msg;return;}
+  const file=new File([Uint8Array.from(atob(result.pdf),c=>c.charCodeAt(0))],result.nombre,{type:'application/pdf'});
+  const url=URL.createObjectURL(file);$('openPdf').href=url;$('downloadPdf').href=url;$('downloadPdf').download=result.nombre;
+  $('pdfActions').hidden=false;$('reportStatus').textContent='✅ PDF listo.';
+};
+
+showTab('employee');
+if(reportToken&&reportInfo)prepareReport();
+bootEmployee();
+</script>
+</body></html>
