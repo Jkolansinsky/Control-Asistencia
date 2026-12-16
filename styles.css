@@ -42,7 +42,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;flex-wrap:wrap}
 #clock{font:700 clamp(1.6rem,6vw,2.4rem)/1 ui-monospace,Menlo,monospace}
 .chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.chip{font-size:.78rem;padding:4px 10px;min-height:0;border-radius:99px;background:var(--card);border:1px solid var(--bd)}
+.chip{font-size:1rem;padding:4px 10px;min-height:0;border-radius:99px;background:var(--card);border:1px solid var(--bd)}
 .chip.ok{color:var(--ok)}.chip.wa{color:var(--wa)}.chip.er{color:var(--er)}
 main{display:grid;gap:12px;padding:0 16px 16px;grid-template-rows:minmax(0,1fr) auto}
 @media(min-width:760px) and (orientation:landscape){main{grid-template-columns:1.1fr 1fr;grid-template-rows:minmax(0,1fr)}}
