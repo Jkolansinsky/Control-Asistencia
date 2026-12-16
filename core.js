@@ -1,6 +1,6 @@
 // Núcleo compartido: configuración, API, almacenamiento local, cola offline, rostro, GPS.
 export const CFG={
-  API:'https://script.google.com/macros/s/AKfycbxOeOra_FVG5tYqUirQiq5EjVBAThq3Xz9ZvkZvJ76WjfqcXTqxKuncAfQHkdDxnQFx/exec',
+  API:'https://script.google.com/macros/s/AKfycbx6NLtSfnSd8Y9oQ5leybCVaIS6GTxV1PcShakIkH0KonGXbgVzaIyONNjQZPMkwqMbGQ/exec',
   MODELS:'./models/', // carpeta models/ en la raíz del repo, junto a index.html
   UMBRAL:0.5, MARGEN:0.04, ACC_MAX:150
 };
