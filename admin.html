@@ -35,6 +35,12 @@
 <button id="cancelSchedule" class="btn-neutral">Cancelar</button>
 </div>
 </section>
+<section class="card" id="cleanFolderPanel" hidden>
+<h3>Carpetas de Drive para evidencias de limpieza</h3>
+<p>Configura el ID de una carpeta de Drive por sucursal. Las fotos se guardarán dentro de esa carpeta, en una subcarpeta por fecha. La carpeta debe estar compartida con la cuenta que ejecuta Apps Script.</p>
+<button id="refreshCleanFolders" class="btn-info">Actualizar sucursales</button>
+<p id="cleanFolderStatus" role="status"></p><div id="cleanFolderList" class="audit-groups"></div>
+</section>
 <section class="card" id="followPanel">
 <h3>Seguimiento de revisiones</h3>
 <p id="followWho"></p>
@@ -77,11 +83,13 @@ $('go').onclick=async()=>{
     }
   }
   $('staffPanel').hidden=!adm;
+  $('cleanFolderPanel').hidden=access.rol!=='admin';
   $('followWho').textContent=access.usuario+(access.rol==='gerente'?' · '+(access.sucursales||[])[0]:' · Todas las sucursales');
   $('lg').hidden=true;$('ad').hidden=false;button.disabled=false;
   if(adm)await init();
   if(access.rol==='admin'&&!adm)$('followStatus').textContent='Acceso de solo lectura. Activa una licencia de administración en este dispositivo para editar empleados.';
   await loadFollow();
+  if(access.rol==='admin')await loadCleanFolders();
 };
 async function init(){
   $('am').textContent='Cargando modelos…';await loadFace();data=await sync();
@@ -134,6 +142,37 @@ $('saveSchedule').onclick=async()=>{
   $('scheduleEditor').hidden=true;selectedSchedule=null;await loadSchedules();
   if(!$('scheduleStatus').textContent.startsWith('❌'))$('scheduleStatus').textContent='✅ Horario guardado desde '+r.vigenteDesde+'.';
 };
+async function loadCleanFolders(){
+  const button=$('refreshCleanFolders');button.disabled=true;$('cleanFolderStatus').textContent='Cargando configuración…';
+  const result=await reportApi('limpiezaCarpetasListar',{});
+  button.disabled=false;
+  if(!result.ok){$('cleanFolderStatus').textContent='❌ '+result.msg;return;}
+  const list=$('cleanFolderList');list.replaceChildren();
+  const branches=result.sucursales||[];
+  $('cleanFolderStatus').textContent=branches.length?branches.length+' sucursales.':'No hay sucursales configuradas.';
+  branches.forEach(branch=>{
+    const card=document.createElement('article');card.className='audit-item';
+    const title=document.createElement('strong');title.textContent=branch.nombre;
+    const input=document.createElement('input');input.type='text';input.value=branch.folderId||'';
+    input.placeholder='ID de carpeta de Google Drive';input.setAttribute('aria-label','ID de carpeta Drive para '+branch.nombre);
+    const folderName=document.createElement('p');folderName.textContent=branch.folderName?'Carpeta validada: '+branch.folderName:'Sin carpeta configurada';
+    const status=document.createElement('p');status.setAttribute('role','status');
+    const save=document.createElement('button');save.className='btn-positive';save.textContent='Guardar carpeta';
+    save.onclick=async()=>{
+      const folderId=input.value.trim();
+      if(!folderId){status.textContent='Captura el ID de la carpeta de Drive.';return;}
+      save.disabled=true;status.textContent='Validando y guardando…';
+      const saved=await reportApi('limpiezaCarpetaGuardar',{sucursal:branch.nombre,folderId});
+      save.disabled=false;
+      if(!saved.ok){status.textContent='❌ '+saved.msg;return;}
+      branch.folderId=saved.folderId;branch.folderName=saved.folderName;
+      folderName.textContent='Carpeta validada: '+saved.folderName;
+      status.textContent='✅ Carpeta guardada para '+branch.nombre+'.';
+    };
+    card.append(title,input,folderName,save,status);list.append(card);
+  });
+}
+$('refreshCleanFolders').onclick=loadCleanFolders;
 const estadoRevision=x=>{
   if(x.estado==='APROBADA')return {clase:'approved',label:x.tipo==='EXTRA_REGISTRADA'?'AUTORIZADA':'APROBADA'};
   if(x.estado==='RECHAZADA')return {clase:'rejected',label:'RECHAZADA'};

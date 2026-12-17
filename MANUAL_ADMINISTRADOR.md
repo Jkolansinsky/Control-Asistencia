@@ -46,6 +46,17 @@ No ejecutes `configuracionInicial()` en una hoja que ya esté en uso: es una fun
 
 El horario nuevo se aplica desde la fecha elegida y el historial anterior se conserva en `HorariosEmpleados`. La tolerancia de entrada es de 10 minutos. Verifica la fecha de vigencia antes de guardar, ya que el cambio puede afectar el cálculo de retardos de las fechas incluidas.
 
+## Configurar carpetas de Drive para evidencias de limpieza
+
+Cada sucursal puede guardar sus fotografías en una carpeta de Drive distinta. Inicia sesión en `admin.html` con una cuenta de administrador y usa **Carpetas de Drive para evidencias de limpieza**:
+
+1. En Google Drive, abre la carpeta de destino de la sucursal. Copia el ID que aparece en la dirección después de `/folders/`.
+2. Comparte esa carpeta con la cuenta de Google que ejecuta el proyecto de Apps Script y dale permiso de editor.
+3. Pega el ID en la sucursal correspondiente y pulsa **Guardar carpeta**. El sistema valida el acceso y muestra el nombre de la carpeta.
+4. Repite el proceso para cada sucursal.
+
+Las evidencias nuevas se guardan en la carpeta configurada, dentro de una subcarpeta con la fecha. Si no se ha configurado una carpeta o Apps Script no puede acceder a ella, el envío de fotos mostrará un error y no las guardará en otra sucursal. La configuración se conserva en la hoja `ConfigLimpieza`; no hace falta editar el código para cambiarla.
+
 ## Reportes para todas las sucursales
 
 1. Inicia sesión en `reporte.html`.

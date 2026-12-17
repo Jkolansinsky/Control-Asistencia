@@ -15,6 +15,7 @@ const HORARIOS_EMPLEADO_HEADERS=['EMPLEADO_ID','ENTRADA','SALIDA','VIGENTE_DESDE
 const RETARDO_TOLERANCIA_MIN=10;
 const REV_HEADERS=['ID_REVISION','TIPO','CREADO','EMPLEADO_ID','SUCURSAL','FECHA','HORA','MARCA','ESTADO','MOTIVO','OP_ID','DATOS_JSON','SOLICITADO_POR','REVISADO_POR','REVISADO','NOTA_REVISION'];
 const LIMPIEZA_HEADERS=['ID','FECHA','HORA','EMPLEADO_ID','EMPLEADO','SUCURSAL','AREAS','OTRA_AREA','COMENTARIOS','FOTO1','FOTO2','FOTO3','FOTO4','FOTO5','FOTO6','FOTO7','FOTO8','FOTO9','FOTO10','CANTIDAD_FOTOS','RECIBIDO'];
+const LIMPIEZA_CARPETAS_HEADERS=['SUCURSAL','FOLDER_ID','FOLDER_NAME','ACTUALIZADO','ACTUALIZADO_POR'];
 class ApiError extends Error{constructor(c,m,x){super(m);this.code=c;this.extra=x||{};}}
 const ss_=()=>SpreadsheetApp.openById(CFG.CLIENT_SS), tz_=()=>Session.getScriptTimeZone();
 const out_=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -42,6 +43,8 @@ function doPost(e){
     if(a==='estadoSistema') return out_(Object.assign({ok:true},estadoSistema_(tok_(r.token,'rep'))));
     if(a==='limpiezaList') return out_(Object.assign({ok:true},limpiezaList_(r,tok_(r.token,'rep'))));
     if(a==='limpiezaPdf') return out_(Object.assign({ok:true},limpiezaPdf_(r,tok_(r.token,'rep'))));
+    if(a==='limpiezaCarpetasListar') return out_(Object.assign({ok:true},limpiezaCarpetasListar_(tok_(r.token,'rep'))));
+    if(a==='limpiezaCarpetaGuardar') return out_(Object.assign({ok:true},limpiezaCarpetaGuardar_(r,tok_(r.token,'rep'))));
     if(a==='revisionesList') return out_(Object.assign({ok:true},revisionesList_(tok_(r.token,'rep'))));
     if(a==='auditoriaSeguimiento') return out_(Object.assign({ok:true},auditoriaSeguimiento_(tok_(r.token,'rep'))));
     if(a==='revisionesDecidir') return out_(Object.assign({ok:true},revisionesDecidir_(r,tok_(r.token,'rep'))));
@@ -385,13 +388,61 @@ function hojaLimpieza_(){
   }
   return sh;
 }
+function hojaLimpiezaCarpetas_(){
+  const ss=ss_();let sh=ss.getSheetByName('ConfigLimpieza');
+  if(!sh){
+    sh=ss.insertSheet('ConfigLimpieza');
+    sh.getRange(1,1,1,LIMPIEZA_CARPETAS_HEADERS.length).setValues([LIMPIEZA_CARPETAS_HEADERS]);
+    sh.setFrozenRows(1);
+    sh.getRange('A:C').setNumberFormat('@');
+  }else{
+    const header=sh.getRange(1,1,1,LIMPIEZA_CARPETAS_HEADERS.length).getDisplayValues()[0];
+    if(LIMPIEZA_CARPETAS_HEADERS.some((x,i)=>String(header[i]||'')!==x))
+      throw new Error('La hoja ConfigLimpieza existe pero sus encabezados no coinciden.');
+  }
+  return sh;
+}
+function limpiezaCarpetasListar_(p){
+  if(p.rol!=='admin')throw new ApiError('AUTH_ADMIN','Solo administradores pueden configurar carpetas.');
+  const sh=hojaLimpiezaCarpetas_(),last=sh.getLastRow(),config={};
+  if(last>=2)sh.getRange(2,1,last-1,LIMPIEZA_CARPETAS_HEADERS.length).getDisplayValues().forEach(row=>{
+    const suc=String(row[0]||'').trim();
+    if(suc)config[suc.toUpperCase()]={folderId:String(row[1]||''),folderName:String(row[2]||'')};
+  });
+  return {sucursales:sucursales_().map(x=>({
+    nombre:x.nombre,folderId:(config[x.nombre.toUpperCase()]||{}).folderId||'',
+    folderName:(config[x.nombre.toUpperCase()]||{}).folderName||''
+  }))};
+}
+function limpiezaCarpetaGuardar_(r,p){
+  if(p.rol!=='admin')throw new ApiError('AUTH_ADMIN','Solo administradores pueden configurar carpetas.');
+  const sucursal=String(r.sucursal||'').trim(),folderId=String(r.folderId||'').trim();
+  if(!sucursal||!sucursales_().some(x=>x.nombre.toUpperCase()===sucursal.toUpperCase()))
+    throw new ApiError('BAD','Selecciona una sucursal válida.');
+  if(!/^[A-Za-z0-9_-]{10,}$/.test(folderId))
+    throw new ApiError('BAD','El ID de carpeta no tiene un formato válido.');
+  let folder;
+  try{folder=DriveApp.getFolderById(folderId);folder.getName();}
+  catch(e){throw new ApiError('DRIVE','No se puede acceder a esa carpeta. Verifica el ID y comparte la carpeta con la cuenta que ejecuta Apps Script.');}
+  const sh=hojaLimpiezaCarpetas_(),last=sh.getLastRow(),rows=last>=2?
+    sh.getRange(2,1,last-1,LIMPIEZA_CARPETAS_HEADERS.length).getDisplayValues():[];
+  const index=rows.findIndex(row=>String(row[0]||'').trim().toUpperCase()===sucursal.toUpperCase());
+  const row=[sucursal,folderId,folder.getName(),new Date(),p.u||''];
+  if(index>=0)sh.getRange(index+2,1,1,row.length).setValues([row]);
+  else sh.appendRow(row);
+  audit_(p.u,'CONFIGURAR_CARPETA_LIMPIEZA','',folderId,sucursal+' → '+folder.getName());
+  return {sucursal,folderId,folderName:folder.getName()};
+}
 function carpetaFotosLimpieza_(sucursal,fecha){
-  const file=DriveApp.getFileById(CFG.CLIENT_SS),parents=file.getParents();
-  const root=parents.hasNext()?parents.next():DriveApp.getRootFolder();
-  const nombreRaiz='Fotos Limpieza',foundRaiz=root.getFoldersByName(nombreRaiz);
-  const raiz=foundRaiz.hasNext()?foundRaiz.next():root.createFolder(nombreRaiz);
-  const sucN=String(sucursal||'Sin sucursal').replace(/[\\/:*?"<>|]/g,' ').trim()||'Sin sucursal';
-  const foundSuc=raiz.getFoldersByName(sucN),carpetaSuc=foundSuc.hasNext()?foundSuc.next():raiz.createFolder(sucN);
+  const suc=String(sucursal||'').trim(),sh=hojaLimpiezaCarpetas_(),last=sh.getLastRow();
+  if(last<2)throw new ApiError('CONFIG','Falta configurar la carpeta de Drive para la sucursal '+suc+'.');
+  const row=sh.getRange(2,1,last-1,LIMPIEZA_CARPETAS_HEADERS.length).getDisplayValues()
+    .find(x=>String(x[0]||'').trim().toUpperCase()===suc.toUpperCase());
+  const folderId=row&&String(row[1]||'').trim();
+  if(!folderId)throw new ApiError('CONFIG','Falta configurar la carpeta de Drive para la sucursal '+suc+'. Contacta al administrador.');
+  let carpetaSuc;
+  try{carpetaSuc=DriveApp.getFolderById(folderId);}
+  catch(e){throw new ApiError('DRIVE','No se puede acceder a la carpeta configurada para '+suc+'. Contacta al administrador.');}
   const foundFecha=carpetaSuc.getFoldersByName(fecha),carpetaFecha=foundFecha.hasNext()?foundFecha.next():carpetaSuc.createFolder(fecha);
   return carpetaFecha;
 }
