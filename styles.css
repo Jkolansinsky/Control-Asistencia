@@ -46,13 +46,6 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 .chip.ok{color:var(--ok)}.chip.wa{color:var(--wa)}.chip.er{color:var(--er)}
 main{display:grid;gap:12px;padding:0 16px 16px;grid-template-rows:minmax(0,1fr) auto}
 @media(min-width:760px) and (orientation:landscape){main{grid-template-columns:1.1fr 1fr;grid-template-rows:minmax(0,1fr)}}
-@media(max-width:600px){
-  header{display:grid;grid-template-columns:1fr;justify-items:stretch;padding:10px 12px;gap:8px}
-  #clock{font-size:clamp(2rem,8vw,2.7rem);text-align:center}
-  .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .chip{display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;
-    min-height:40px;padding:8px 10px;font-size:1.3rem}
-}
 .cam{position:relative;border-radius:var(--r);overflow:hidden;background:#000;border:4px solid var(--bd);min-height:0;transition:border-color .25s}
 .cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
 .cam.scan{border-color:var(--gr)}.cam.ok{border-color:var(--ok)}.cam.er{border-color:var(--er)}
@@ -74,3 +67,19 @@ pre{max-height:40vh;overflow:auto;font-size:.78rem;white-space:pre-wrap}
 .audit-item.rejected{background:#fef2f2;border-color:#dc2626}
 .audit-item.reviewed{background:#eff6ff;border-color:#2563eb}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){
+  body{-webkit-text-size-adjust:100%}
+  header{display:grid;grid-template-columns:1fr;justify-items:stretch;padding:12px;gap:10px}
+  #clock{font-size:clamp(2.2rem,10vw,3rem);text-align:center}
+  .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .chip{display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;
+    min-height:46px;padding:8px 10px;font-size:1rem}
+  #msg{font-size:1.35rem;padding:16px}
+  #msg small{font-size:1rem}
+  .types{gap:10px}
+  .types button{min-height:86px;padding:10px 8px;font-size:1.1rem;line-height:1.25}
+  .panel .card{padding:16px}
+  .panel .card h3{font-size:1.25rem}
+  input,select,button,textarea{font-size:1rem}
+  .panel .card button{min-height:52px}
+}
