@@ -83,3 +83,63 @@ pre{max-height:40vh;overflow:auto;font-size:.78rem;white-space:pre-wrap}
   input,select,button,textarea{font-size:1rem}
   .panel .card button{min-height:52px}
 }
+
+.admin-dashboard{max-width:640px;margin:0 auto;padding:16px;display:grid;gap:14px}
+.admin-header{display:none}
+.report-card{min-width:0}
+.report-filters{display:grid;gap:12px;min-width:0}
+.report-filters .row{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
+.report-filters input{width:100%;min-width:0}
+.report-filters select{min-width:0}
+.report-periods{display:grid;gap:12px;min-width:0}
+.report-periods button{min-width:0;padding:0 8px;white-space:normal}
+.report-who{color:var(--mu)}
+.report-actions{display:grid;gap:12px}
+.report-review-list{display:grid;gap:10px}
+.admin-dashboard .row{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
+.admin-dashboard input,.admin-dashboard select{min-width:0;max-width:100%}
+.admin-dashboard .row label{display:flex;align-items:center;gap:6px;min-width:0}
+.admin-dashboard .row label input{flex:1;width:1px;min-width:0}
+.admin-dashboard .admin-date{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.admin-dashboard .admin-date input{width:55%;min-width:0}
+.admin-dashboard #fil{width:100%}
+.admin-dashboard .cam{height:280px}
+
+@media(min-width:900px){
+  .admin-dashboard{
+    width:min(100%,1440px);max-width:none;min-height:100vh;min-height:100svh;
+    margin:0 auto;padding:32px clamp(24px,4vw,64px);gap:20px;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:start
+  }
+  .admin-header{
+    display:flex;grid-column:1/-1;align-items:center;min-height:112px;
+    padding:24px 30px;background:var(--card);border:1px solid var(--bd);
+    border-radius:var(--r);box-shadow:0 10px 30px rgba(31,41,55,.05)
+  }
+  .admin-header p{margin-bottom:6px;color:var(--mu);font-size:.75rem;font-weight:800;letter-spacing:.12em}
+  .admin-header h1{font-size:clamp(1.5rem,2.2vw,2rem);line-height:1.2}
+  .admin-header span{display:block;margin-top:6px;color:var(--mu)}
+  .admin-dashboard>.card{padding:24px;gap:16px;box-shadow:0 10px 30px rgba(31,41,55,.04)}
+  .admin-dashboard #staffPanel{grid-column:1;grid-row:2}
+  .admin-dashboard #followPanel{grid-column:1/-1}
+  .admin-dashboard.has-staff #followPanel{grid-column:2;grid-row:2}
+  .admin-dashboard #openSchedules{grid-column:1;grid-row:3}
+  .admin-dashboard #cleanFolderPanel{grid-column:2;grid-row:3}
+  .admin-dashboard #schedulePanel{grid-column:1/-1;grid-row:4}
+  .admin-dashboard #logout{grid-column:1/-1}
+  .admin-dashboard .cam{height:clamp(300px,32vw,440px)}
+
+  #fm.screen,#rv.screen{min-height:100vh;min-height:100svh;padding:clamp(24px,5vh,56px)}
+  .report-card,.report-review-card{width:min(100%,1000px);padding:clamp(28px,3vw,40px);gap:18px}
+  .report-card h2,.report-review-card h2{font-size:clamp(1.5rem,2.2vw,2rem)}
+  .report-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+  .report-branch{grid-column:1;grid-row:1;display:grid;gap:8px;align-content:start}
+  .report-periods{grid-column:2;grid-row:1/ span 2;display:grid;gap:10px}
+  .report-dates{grid-column:1;grid-row:2}
+  .report-mode{grid-column:1/-1;display:grid;gap:8px}
+  .report-mode[hidden]{display:none}
+  .report-filters select{width:100%}
+  .report-periods button{min-height:58px}
+  .report-actions{grid-template-columns:1fr 1fr}
+  .report-review-list{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+}

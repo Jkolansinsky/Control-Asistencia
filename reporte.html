@@ -7,20 +7,22 @@
 <section id="lg" class="screen"><div class="card"><h2>Reporte de asistencia</h2>
 <input id="u" placeholder="Usuario" autocomplete="username" autocapitalize="none"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
 <button id="go" class="btn-info">Entrar</button><p id="lm" role="status"></p></div></section>
-<section id="fm" class="screen" hidden><div class="card">
-<h2>Descargar reporte en PDF</h2><p id="who" style="color:var(--mu)"></p>
-<label>Sucursal <select id="suc"></select></label>
-<div class="row"><button class="btn-choice" data-q="s0">Semana actual<br><small>jue → mié</small></button><button class="btn-choice" data-q="s1">Semana anterior<br><small>jue → mié</small></button></div>
-<div class="row"><button class="btn-choice" data-q="q0">Quincena actual</button><button class="btn-choice" data-q="q1">Quincena anterior</button></div>
-<div class="row"><label>Del <input id="ini" type="date"></label><label>Al <input id="fin" type="date"></label></div>
-<label id="mw" hidden>Mostrar <select id="modo"><option>Personal asignado a la sucursal</option><option>Registros hechos en la sucursal</option></select></label>
+<section id="fm" class="screen" hidden><div class="card report-card">
+<h2>Descargar reporte en PDF</h2><p id="who" class="report-who"></p>
+<div class="report-filters">
+<label class="report-branch">Sucursal <select id="suc"></select></label>
+<div class="report-periods"><div class="row"><button class="btn-choice" data-q="s0">Semana actual<br><small>jue → mié</small></button><button class="btn-choice" data-q="s1">Semana anterior<br><small>jue → mié</small></button></div>
+<div class="row"><button class="btn-choice" data-q="q0">Quincena actual</button><button class="btn-choice" data-q="q1">Quincena anterior</button></div></div>
+<div class="row report-dates"><label>Del <input id="ini" type="date"></label><label>Al <input id="fin" type="date"></label></div>
+<label id="mw" class="report-mode" hidden>Mostrar <select id="modo"><option>Personal asignado a la sucursal</option><option>Registros hechos en la sucursal</option></select></label>
+</div>
 <button id="pdf" class="btn-info">Generar PDF</button><p id="st" role="status"></p>
 <div id="res" class="row" hidden><a id="ver" class="chip" target="_blank">📄 Abrir PDF</a><a id="dl" class="chip">⬇️ Descargar</a><button id="sh" class="btn-info" hidden>📤 Compartir</button></div>
-<button id="openReviews" class="btn-info">Revisiones de asistencia y tiempo extra</button>
-<button id="out" class="btn-neutral">Salir</button></div></section>
-<section id="rv" class="screen" hidden><div class="card" style="width:min(100%,760px)">
+<div class="report-actions"><button id="openReviews" class="btn-info">Revisiones de asistencia y tiempo extra</button>
+<button id="out" class="btn-neutral">Salir</button></div></div></section>
+<section id="rv" class="screen" hidden><div class="card report-review-card">
 <h2>Incidencias y autorizaciones</h2><p id="rvwho" style="color:var(--mu)"></p>
-<button id="reloadRv" class="btn-info">Actualizar pendientes</button><p id="monitorStats" role="status"></p><p id="rvst" role="status"></p><div id="rvlist" style="display:grid;gap:10px"></div>
+<button id="reloadRv" class="btn-info">Actualizar pendientes</button><p id="monitorStats" role="status"></p><p id="rvst" role="status"></p><div id="rvlist" class="report-review-list"></div>
 <button id="backReport" class="btn-neutral">Volver a reportes</button></div></section>
 <section id="approvalAuth" class="screen" hidden><div class="card" style="width:min(100%,520px)">
 <h2>Confirmar decisión</h2><p id="approvalDecision"></p>

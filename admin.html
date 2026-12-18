@@ -8,14 +8,15 @@
 <p>Administradores y gerentes pueden consultar el seguimiento y administrar horarios de su alcance. La edición de empleados requiere una licencia de administración activa en este dispositivo.</p>
 <input id="u" placeholder="Usuario" autocomplete="username"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
 <button id="go" class="btn-info">Entrar</button><p id="lm" role="status"></p><a href="index.html">← Volver al registro</a></div></section>
-<div id="ad" hidden style="max-width:640px;margin:0 auto;padding:16px;display:grid;gap:14px">
+<div id="ad" class="admin-dashboard" hidden>
+<header class="admin-header"><div><p>CONTROL DE ASISTENCIA</p><h1>Panel de administración</h1><span>Personal, horarios y seguimiento de revisiones</span></div></header>
 <div class="card" id="staffPanel" hidden><h3>Alta o edición de empleado</h3>
 <div class="row"><input id="id" placeholder="ID (3-12)" maxlength="12" autocapitalize="characters"><select id="st"><option>Alta</option><option>Baja</option></select></div>
 <input id="nom" placeholder="Nombre completo"><div class="row"><select id="suc"></select><input id="pue" placeholder="Puesto"></div>
 <h4>Horario del empleado</h4><p>Entrada y salida son obligatorias al dar de alta. Los cambios se aplican desde la fecha indicada.</p>
 <div class="row"><label>Entrada <input id="horarioEntrada" type="time"></label><label>Salida <input id="horarioSalida" type="time"></label></div>
-<label>Vigente desde <input id="horarioVigenteDesde" type="date"></label>
-<div class="cam" style="height:280px"><video id="v" playsinline muted autoplay></video></div>
+<label class="admin-date">Vigente desde <input id="horarioVigenteDesde" type="date"></label>
+<div class="cam"><video id="v" playsinline muted autoplay></video></div>
 <button id="cap" class="btn-info">📸 Capturar rostro (3 tomas)</button>
 <label>o subir una foto (no se guarda): <input id="fil" type="file" accept="image/*"></label>
 <label><input type="checkbox" id="cons" style="min-height:auto"> El empleado firmó el consentimiento expreso por escrito (<a href="aviso.html" target="_blank">ver formato</a>)</label>
@@ -83,6 +84,7 @@ $('go').onclick=async()=>{
     }
   }
   $('staffPanel').hidden=!adm;
+  $('ad').classList.toggle('has-staff',!!adm);
   $('cleanFolderPanel').hidden=access.rol!=='admin';
   $('followWho').textContent=access.usuario+(access.rol==='gerente'?' · '+(access.sucursales||[])[0]:' · Todas las sucursales');
   $('lg').hidden=true;$('ad').hidden=false;button.disabled=false;
