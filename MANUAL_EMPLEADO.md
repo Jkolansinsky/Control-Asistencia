@@ -50,6 +50,18 @@ Usa **Solicitar ajuste de asistencia** si olvidaste una marca o registraste una 
 
 Pulsa **Enviar solicitud** y espera la confirmación. La marca no cambia hasta que un gerente o administrador resuelva la solicitud. No envíes otra solicitud para el mismo caso mientras esperas respuesta.
 
+## Registrar evidencias de limpieza
+
+Desde el reloj checador, abre el enlace **Evidencia de limpieza**. El dispositivo debe estar activado y la aplicación debe reconocer tu rostro. Una vez identificado, completa el registro:
+
+1. Selecciona una o varias áreas limpiadas. Si ninguna coincide con las opciones, marca **Otra area** y escribe el nombre.
+2. Agrega comentarios si necesitas explicar algún detalle.
+3. Adjunta fotografías con **Elegir fotografías** o pulsa **Tomar fotos** para usar la cámara trasera del dispositivo.
+4. Revisa las fotografías; puedes eliminar las que no sean claras antes de enviar.
+5. Pulsa **Enviar evidencia**. El sistema exige al menos 3 fotografías y admite un máximo de 10.
+
+Cada evidencia debe mostrar el área realizada. Las fotografías se guardan en la carpeta de Google Drive configurada para tu sucursal y también queda el registro en `EvidenciasLimpieza`. Evita enviar personas, datos personales o imágenes ajenas al área de limpieza. Si aparece un error al subir las fotos, no borres ni modifiques el dispositivo hasta confirmar con tu administrador que la evidencia no quedó pendiente o incompleta.
+
 ## Si algo no funciona
 
 - **No reconoce tu rostro:** mejora la iluminación, mira de frente y vuelve a intentarlo. Si continúa, avisa a RH; no intentes registrar con el rostro de otra persona.

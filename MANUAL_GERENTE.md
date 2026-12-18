@@ -54,6 +54,18 @@ El cálculo de retardo usa el horario individual vigente para la fecha. Una just
 
 Los ajustes de asistencia deben ser resueltos por otra persona autorizada: el sistema impide que la misma cuenta o el ID de empleado vinculado resuelva su propio ajuste. Para aprobar o rechazar ajustes, tu cuenta debe estar vinculada a un ID de empleado activo con descriptor facial en `admin!I`. Si falta esa vinculación, contacta al administrador.
 
+## Consultar evidencias de limpieza
+
+En `evidencia-limpieza.html`, pulsa **Reportes PDF** e inicia sesión con tu cuenta de gerente:
+
+1. Verifica que aparezca tu sucursal; la selección de sucursal está limitada a la asignada a tu cuenta.
+2. Captura las fechas **Del** y **Al**.
+3. Pulsa **Buscar** para revisar las evidencias o **Ver PDF e imprimir** para generar el reporte.
+4. En el resultado puedes consultar empleado, fecha, hora, áreas limpiadas, comentarios y abrir cada fotografía.
+5. Usa **Abrir PDF** o **Descargar** después de generar el archivo.
+
+El sistema no permite consultar evidencias de otras sucursales. Las fotografías se abren desde las carpetas de Drive configuradas por el administrador y los datos se conservan en `EvidenciasLimpieza`. No debes descargar, compartir ni publicar las imágenes fuera de los canales autorizados.
+
 ## Buscar detalles para imprimir
 
 Si tienes acceso al libro de Google Sheets:

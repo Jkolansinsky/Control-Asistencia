@@ -403,6 +403,25 @@ code {
 <li>Pulsa <strong>Guardar horario</strong> y verifica el resultado.</li>
 </ol>
 <p>El horario nuevo se aplica desde la fecha elegida y el historial anterior se conserva en <code>HorariosEmpleados</code>. La tolerancia de entrada es de 10 minutos. Verifica la fecha de vigencia antes de guardar, ya que el cambio puede afectar el cálculo de retardos de las fechas incluidas.</p>
+<h2 id="configurar-carpetas-de-drive-para-evidencias-de-limpieza">Configurar carpetas de Drive para evidencias de limpieza</h2>
+<p>Cada sucursal puede guardar sus fotografías en una carpeta de Drive distinta. Inicia sesión en <code>admin.html</code> con una cuenta de administrador y usa <strong>Carpetas de Drive para evidencias de limpieza</strong>:</p>
+<ol>
+<li>En Google Drive, abre la carpeta de destino de la sucursal. Copia el ID que aparece en la dirección después de <code>/folders/</code>.</li>
+<li>Comparte esa carpeta con la cuenta de Google que ejecuta el proyecto de Apps Script y dale permiso de editor.</li>
+<li>Pega el ID en la sucursal correspondiente y pulsa <strong>Guardar carpeta</strong>. El sistema valida el acceso y muestra el nombre de la carpeta.</li>
+<li>Repite el proceso para cada sucursal.</li>
+</ol>
+<p>Las evidencias nuevas se guardan en la carpeta configurada, dentro de una subcarpeta con la fecha. Si no se ha configurado una carpeta o Apps Script no puede acceder a ella, el envío de fotos mostrará un error y no las guardará en otra sucursal. La configuración se conserva en la hoja <code>ConfigLimpieza</code>; no hace falta editar el código para cambiarla.</p>
+<h2 id="consultar-evidencias-de-limpieza">Consultar evidencias de limpieza</h2>
+<p>En <code>evidencia-limpieza.html</code>, pulsa <strong>Reportes PDF</strong> e inicia sesión con tu cuenta de administrador:</p>
+<ol>
+<li>Selecciona una sucursal o <strong>TODAS</strong>.</li>
+<li>Captura las fechas <strong>Del</strong> y <strong>Al</strong>.</li>
+<li>Pulsa <strong>Buscar</strong> para consultar el detalle o <strong>Ver PDF e imprimir</strong> para generar el reporte.</li>
+<li>Revisa empleado, sucursal, fecha, hora, áreas, comentarios y los enlaces a las fotografías.</li>
+<li>Usa <strong>Abrir PDF</strong> o <strong>Descargar</strong> después de generar el archivo.</li>
+</ol>
+<p>El reporte PDF incluye las evidencias encontradas en el periodo y los enlaces a las fotos, sin modificar el registro original. Los datos quedan guardados en <code>EvidenciasLimpieza</code>, mientras que las fotografías se conservan en las carpetas de Drive configuradas. Conserva tanto el libro como las carpetas con acceso restringido.</p>
 <h2 id="reportes-para-todas-las-sucursales">Reportes para todas las sucursales</h2>
 <ol>
 <li>Inicia sesión en <code>reporte.html</code>.</li>
@@ -437,6 +456,8 @@ code {
 <li><code>Revisiones</code>: solicitudes, justificaciones y decisiones.</li>
 <li><code>Auditoria</code>: historial de acciones administrativas.</li>
 <li><code>Detalle incidencias</code>: archivo consultable de detalles del reporte.</li>
+<li><code>EvidenciasLimpieza</code>: detalle de las evidencias, áreas, comentarios y enlaces a fotografías.</li>
+<li><code>ConfigLimpieza</code>: carpetas de Drive asignadas a cada sucursal.</li>
 </ul>
 <p>No elimines ni reemplaces estas hojas para corregir una incidencia. Usa los formularios y flujos de la aplicación para mantener el historial. Protege el acceso al libro, a las cuentas y a los descriptores faciales conforme al aviso de privacidad.</p>
 <h2 id="referencias-operativas">Referencias operativas</h2>

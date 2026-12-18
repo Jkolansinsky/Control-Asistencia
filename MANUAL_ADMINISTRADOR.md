@@ -57,6 +57,18 @@ Cada sucursal puede guardar sus fotografías en una carpeta de Drive distinta. I
 
 Las evidencias nuevas se guardan en la carpeta configurada, dentro de una subcarpeta con la fecha. Si no se ha configurado una carpeta o Apps Script no puede acceder a ella, el envío de fotos mostrará un error y no las guardará en otra sucursal. La configuración se conserva en la hoja `ConfigLimpieza`; no hace falta editar el código para cambiarla.
 
+## Consultar evidencias de limpieza
+
+En `evidencia-limpieza.html`, pulsa **Reportes PDF** e inicia sesión con tu cuenta de administrador:
+
+1. Selecciona una sucursal o **TODAS**.
+2. Captura las fechas **Del** y **Al**.
+3. Pulsa **Buscar** para consultar el detalle o **Ver PDF e imprimir** para generar el reporte.
+4. Revisa empleado, sucursal, fecha, hora, áreas, comentarios y los enlaces a las fotografías.
+5. Usa **Abrir PDF** o **Descargar** después de generar el archivo.
+
+El reporte PDF incluye las evidencias encontradas en el periodo y los enlaces a las fotos, sin modificar el registro original. Los datos quedan guardados en `EvidenciasLimpieza`, mientras que las fotografías se conservan en las carpetas de Drive configuradas. Conserva tanto el libro como las carpetas con acceso restringido.
+
 ## Reportes para todas las sucursales
 
 1. Inicia sesión en `reporte.html`.
@@ -93,6 +105,8 @@ En el libro de Google Sheets, abre **Detalle incidencias**, elige fechas en **De
 - `Revisiones`: solicitudes, justificaciones y decisiones.
 - `Auditoria`: historial de acciones administrativas.
 - `Detalle incidencias`: archivo consultable de detalles del reporte.
+- `EvidenciasLimpieza`: detalle de las evidencias, áreas, comentarios y enlaces a fotografías.
+- `ConfigLimpieza`: carpetas de Drive asignadas a cada sucursal.
 
 No elimines ni reemplaces estas hojas para corregir una incidencia. Usa los formularios y flujos de la aplicación para mantener el historial. Protege el acceso al libro, a las cuentas y a los descriptores faciales conforme al aviso de privacidad.
 
