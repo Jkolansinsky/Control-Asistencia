@@ -1,16 +1,52 @@
 <!doctype html>
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Administración · Asistencia</title><link rel="stylesheet" href="styles.css">
+<title>Panel de gestión · Asistencia</title><meta name="theme-color" content="#2F80ED"><link rel="stylesheet" href="styles.css">
 <script src="face-api.js"></script>
 </head><body>
 <section id="lg" class="screen"><div class="card"><h2>Administración</h2>
-<p>Administradores y gerentes pueden consultar el seguimiento y administrar horarios de su alcance. La edición de empleados requiere una licencia de administración activa en este dispositivo.</p>
+<p>Ingresa con tu cuenta para acceder a las secciones autorizadas de administración y reportes.</p>
 <input id="u" placeholder="Usuario" autocomplete="username"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
 <button id="go" class="btn-info">Entrar</button><p id="lm" role="status"></p><a href="index.html">← Volver al registro</a></div></section>
-<div id="ad" class="admin-dashboard" hidden>
-<header class="admin-header"><div><p>CONTROL DE ASISTENCIA</p><h1>Panel de administración</h1><span>Personal, horarios y seguimiento de revisiones</span></div></header>
-<div class="card" id="staffPanel" hidden><h3>Alta o edición de empleado</h3>
+<div id="ad" class="workspace-shell" hidden>
+<header class="workspace-topbar">
+  <div class="workspace-brand"><span class="workspace-brand-mark">CA</span><div><strong>Control de asistencia</strong><small>Panel de gestión</small></div></div>
+  <div class="workspace-account"><span id="accountName"></span><span id="accountRole" class="workspace-role"></span><button id="logout" class="btn-neutral">Salir</button></div>
+</header>
+<div class="workspace-body">
+<aside class="workspace-sidebar" aria-label="Navegación principal">
+  <p class="workspace-nav-heading">Administración</p>
+  <button class="workspace-nav-item active" data-module="dashboard" title="Resumen" aria-label="Resumen"><span>▦</span><b>Resumen</b></button>
+  <button class="workspace-nav-item" data-module="staff" title="Empleados" aria-label="Empleados"><span>♙</span><b>Empleados</b><i hidden>🔒</i></button>
+  <button class="workspace-nav-item" data-module="schedules" title="Horarios y turnos" aria-label="Horarios y turnos"><span>◷</span><b>Horarios y turnos</b></button>
+  <button class="workspace-nav-item" data-module="follow" title="Seguimiento" aria-label="Seguimiento"><span>✓</span><b>Seguimiento</b></button>
+  <p class="workspace-nav-heading">Reportes</p>
+  <button class="workspace-nav-item" data-module="report" title="Asistencia" aria-label="Reporte de asistencia"><span>▤</span><b>Asistencia</b></button>
+  <button class="workspace-nav-item" data-module="reviews" title="Revisiones" aria-label="Revisiones de asistencia y tiempo extra"><span>⚑</span><b>Revisiones</b></button>
+  <p class="workspace-nav-heading">Configuración</p>
+  <button class="workspace-nav-item" data-module="cleanFolders" title="Carpetas de Drive" aria-label="Configuración de carpetas de evidencias de limpieza"><span>▧</span><b>Carpetas Drive</b><i hidden>🔒</i></button>
+  <div class="workspace-sidebar-note">El acceso y el alcance de sucursal se validan para cada operación.</div>
+</aside>
+<main class="workspace-main">
+<section id="module-dashboard" class="workspace-module">
+  <div class="workspace-page-heading"><div><p>INICIO / RESUMEN</p><h1>Resumen de asistencia</h1><span id="dashboardWelcome"></span></div></div>
+  <div class="workspace-summary-grid">
+    <article class="workspace-summary-card"><span>Revisiones pendientes</span><strong id="dashboardPending">—</strong><small>En tu alcance autorizado</small></article>
+    <article class="workspace-summary-card"><span>Última marca recibida</span><strong id="dashboardLastMark">—</strong><small>Registro más reciente</small></article>
+    <article class="workspace-summary-card"><span>Respaldo diario</span><strong id="dashboardBackup">—</strong><small id="dashboardBackupStatus">Estado del último respaldo</small></article>
+  </div>
+  <section class="workspace-content-card"><h2>Acceso rápido</h2><p>Abre una sección desde aquí o usa el menú lateral.</p>
+    <div class="workspace-shortcuts">
+      <button class="workspace-shortcut" data-module="report"><b>Ver reporte de asistencia</b><span>Filtrar fechas y generar PDF</span></button>
+      <button class="workspace-shortcut" data-module="schedules"><b>Horarios y turnos</b><span>Consultar e importar turnos</span></button>
+      <button class="workspace-shortcut" data-module="reviews"><b>Revisiones pendientes</b><span>Atender asistencia y tiempo extra</span></button>
+    </div>
+  </section>
+  <p id="dashboardStatus" class="workspace-status" role="status"></p>
+</section>
+<section id="module-staff" class="workspace-module" hidden>
+<div class="workspace-page-heading"><div><p>ADMINISTRACIÓN / PERSONAL</p><h1>Empleados</h1><span>Alta y edición de empleados autorizados.</span></div></div>
+<div class="card" id="staffPanel"><h3>Alta o edición de empleado</h3>
 <div class="row"><input id="id" placeholder="ID (3-12)" maxlength="12" autocapitalize="characters"><select id="st"><option>Alta</option><option>Baja</option></select></div>
 <input id="nom" placeholder="Nombre completo"><div class="row"><select id="suc"></select><input id="pue" placeholder="Puesto"></div>
 <h4>Horario del empleado</h4><p>Entrada y salida son obligatorias al dar de alta. Los cambios se aplican desde la fecha indicada.</p>
@@ -21,18 +57,19 @@
 <label>o subir una foto (no se guarda): <input id="fil" type="file" accept="image/*"></label>
 <label><input type="checkbox" id="cons" style="min-height:auto"> El empleado firmó el consentimiento expreso por escrito (<a href="aviso.html" target="_blank">ver formato</a>)</label>
 <button id="sav" class="btn-positive">Guardar empleado</button><p id="am" role="status"></p></div>
-<button id="openSchedules" class="btn-info">Administrar horarios</button>
-<section class="card" id="schedulePanel" hidden>
+</section>
+<section id="module-schedules" class="workspace-module" hidden>
+<div class="workspace-page-heading"><div><p>ADMINISTRACIÓN / PERSONAL</p><h1>Horarios y turnos</h1><span>Consulta, edita y carga el horario semanal de tu alcance.</span></div></div>
+<section class="card" id="schedulePanel">
 <h3>Horarios por sucursal</h3>
 <p>El reporte incluye sucursal, puesto, empleado, días laborables y de descanso, horas y vigencia. Usa horas de 24 horas (HH:mm); comparte Google Sheets con la cuenta de Apps Script. La importación admite hasta 1000 empleados y conserva el historial.</p>
-<button id="refreshSchedules" class="btn-info">Actualizar empleados</button>
+<button id="refreshSchedules" class="btn-info">Actualizar horarios</button>
 <button id="exportSchedules" class="btn-info">Descargar horarios / formato CSV</button>
 <div class="row"><label>Vigente desde <input id="importEffective" type="date"></label>
 <label>Importar Excel/CSV <input id="scheduleFile" type="file" accept=".xlsx,.csv,.tsv"></label></div>
 <button id="importScheduleFile" class="btn-positive">Importar archivo</button>
 <div class="row"><label>Google Sheets (URL o ID) <input id="scheduleSheetId" type="text" autocomplete="off"></label>
 <button id="importScheduleSheet" class="btn-positive">Importar Google Sheets</button></div>
-<button id="closeSchedules" class="btn-neutral">Cerrar</button>
 <p id="scheduleStatus" role="status"></p><div id="scheduleList" class="audit-groups"></div>
 <div id="scheduleEditor" hidden>
 <h4 id="scheduleEmployee"></h4>
@@ -42,34 +79,56 @@
 <button id="cancelSchedule" class="btn-neutral">Cancelar</button>
 </div>
 </section>
-<section class="card" id="cleanFolderPanel" hidden>
+<section id="module-follow" class="workspace-module" hidden>
+<div class="workspace-page-heading"><div><p>ADMINISTRACIÓN / SEGUIMIENTO</p><h1>Seguimiento</h1><span>Consulta revisiones dentro de tu alcance autorizado.</span></div></div>
+<section class="card" id="followPanel">
+<h3>Seguimiento de revisiones</h3>
+<p id="followWho"></p>
+<p>Vista de solo lectura. El color muestra el estado de cada solicitud; para responder, usa Revisiones.</p>
+<button id="refreshFollow" class="btn-info">Actualizar seguimiento</button>
+<p id="followStatus" role="status"></p>
+<div id="followList" class="audit-groups"></div>
+</section>
+</section>
+<section id="module-cleanFolders" class="workspace-module" hidden>
+<div class="workspace-page-heading"><div><p>CONFIGURACIÓN</p><h1>Evidencias de limpieza</h1><span>Configuración de carpetas de Drive por sucursal.</span></div></div>
+<section class="card" id="cleanFolderPanel">
 <h3>Carpetas de Drive para evidencias de limpieza</h3>
 <p>Configura el ID de una carpeta de Drive por sucursal. Las fotos se guardarán dentro de esa carpeta, en una subcarpeta por fecha. La carpeta debe estar compartida con la cuenta que ejecuta Apps Script.</p>
 <button id="refreshCleanFolders" class="btn-info">Actualizar sucursales</button>
 <p id="cleanFolderStatus" role="status"></p><div id="cleanFolderList" class="audit-groups"></div>
 </section>
-<section class="card" id="followPanel">
-<h3>Seguimiento de revisiones</h3>
-<p id="followWho"></p>
-<p>Vista de solo lectura. El color muestra el estado de cada solicitud; para responder, usa el flujo de revisiones correspondiente.</p>
-<button id="refreshFollow" class="btn-info">Actualizar seguimiento</button>
-<p id="followStatus" role="status"></p>
-<div id="followList" class="audit-groups"></div>
 </section>
-<button id="logout" class="btn-neutral">Salir</button>
+<section id="module-report" class="workspace-module workspace-report-module" hidden>
+  <iframe id="reportFrame" title="Reporte de asistencia y revisiones" loading="lazy" allow="camera"></iframe>
+</section>
+<section id="module-denied" class="workspace-module" hidden>
+  <div class="workspace-denied"><span aria-hidden="true">🔒</span><h1>Acceso no disponible</h1><p id="deniedMessage"></p><button id="backDashboard" class="btn-info">Volver al resumen</button></div>
+</section>
+</main>
+</div>
 </div>
 <script type="module">
 import {CFG,call,login,sync,loadFace,describe,dist} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let adm=null,ds=null,data=null,reportToken='';
-let selectedSchedule=null,scheduleEmployees=[];
+let adm=null,ds=null,data=null,reportToken='',accessInfo=null,employeeReady=false;
+let selectedSchedule=null,scheduleEmployees=[],activeModule='dashboard';
+const MODULE_SECTIONS={
+  dashboard:'module-dashboard',staff:'module-staff',schedules:'module-schedules',
+  follow:'module-follow',report:'module-report',reviews:'module-report',
+  cleanFolders:'module-cleanFolders',denied:'module-denied'
+};
 const hoyLocal=()=>{const d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);};
 async function reportApi(action,data,timeout){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout||30000);
   try{
     const r=await fetch(CFG.API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({action,token:reportToken,...data}),signal:c.signal});
-    return await r.json();
+    const result=await r.json();
+    if(action!=='reporteLogin'&&!result.ok&&(result.code==='AUTH'||result.code==='AUTH_EXPIRED')){
+      logout();return result;
+    }
+    return result;
   }catch{return {ok:false,code:'NET',msg:'Sin conexión o tiempo agotado.'};}
   finally{clearTimeout(t);}
 }
@@ -79,6 +138,9 @@ $('go').onclick=async()=>{
   const access=await reportApi('reporteLogin',credentials);
   if(!access.ok){button.disabled=false;$('lm').textContent='❌ '+access.msg;return;}
   reportToken=access.token;
+  accessInfo=access;
+  sessionStorage.setItem('rep_tok',reportToken);
+  sessionStorage.setItem('rep_info',JSON.stringify(access));
   if(access.rol==='admin'){
     const lic=localStorage.getItem('ac_lic');
     if(lic){
@@ -89,22 +151,103 @@ $('go').onclick=async()=>{
       }
     }
   }
-  $('staffPanel').hidden=!adm;
-  $('ad').classList.toggle('has-staff',!!adm);
-  $('cleanFolderPanel').hidden=access.rol!=='admin';
   $('followWho').textContent=access.usuario+(access.rol==='gerente'?' · '+(access.sucursales||[])[0]:' · Todas las sucursales');
+  $('accountName').textContent=access.usuario;
+  $('accountRole').textContent=access.rol==='gerente'?'Gerente · '+(access.sucursales||[])[0]:'Administrador';
+  $('dashboardWelcome').textContent='Sesión de '+(access.rol==='gerente'?'gerente · '+(access.sucursales||[])[0]:'administrador')+'.';
+  document.querySelector('[data-module="staff"] i').hidden=access.rol==='admin'&&!!adm;
+  document.querySelector('[data-module="cleanFolders"] i').hidden=access.rol==='admin';
   $('lg').hidden=true;$('ad').hidden=false;button.disabled=false;
-  if(adm)await init();
-  if(access.rol==='admin'&&!adm)$('followStatus').textContent='Acceso de solo lectura. Activa una licencia de administración en este dispositivo para editar empleados.';
-  await loadFollow();
-  if(access.rol==='admin')await loadCleanFolders();
+  await showModule(location.hash.slice(1)||'dashboard');
 };
 async function init(){
   $('am').textContent='Cargando modelos…';await loadFace();data=await sync();
+  $('suc').replaceChildren();
   ((data&&data.sucursales)||[]).forEach(s=>$('suc').add(new Option(s.nombre,s.nombre)));
   $('horarioVigenteDesde').value=hoyLocal();
   try{$('v').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('am').textContent='Listo';}catch{$('am').textContent='⚠️ Permite la cámara o sube una foto';}
+  employeeReady=true;
 }
+function setActiveNav(module){
+  activeModule=module;
+  document.querySelectorAll('.workspace-nav-item').forEach(button=>{
+    button.classList.toggle('active',button.dataset.module===module);
+    if(button.dataset.module===module)button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+}
+function setReportRoute(module){
+  const frame=$('reportFrame'),route=module==='reviews'?'reviews':'report';
+  const path='reporte.html?embed=1'+(route==='reviews'?'#reviews':'');
+  if(frame.dataset.route!==route){
+    frame.dataset.route=route;frame.src=path;
+  }
+}
+async function showModule(module){
+  const allowedRoles=['admin','gerente'];
+  let permitted=true,denial='';
+  if(module==='staff'){
+    permitted=accessInfo&&accessInfo.rol==='admin'&&!!adm;
+    denial=accessInfo&&accessInfo.rol!=='admin'?
+      'Tu cuenta de gerente no tiene permiso para administrar empleados.':
+      'La edición de empleados requiere una licencia de administración activa en este dispositivo.';
+  }else if(module==='cleanFolders'){
+    permitted=accessInfo&&accessInfo.rol==='admin';
+    denial='Solo una cuenta de administrador puede configurar estas carpetas.';
+  }else if(['schedules','follow','report','reviews'].indexOf(module)>=0){
+    permitted=!!(accessInfo&&allowedRoles.indexOf(accessInfo.rol)>=0);
+    denial='Tu cuenta no tiene permiso para abrir este módulo.';
+  }else if(module!=='dashboard'){
+    permitted=false;denial='El módulo solicitado no existe o no está disponible para esta cuenta.';
+  }
+  document.querySelectorAll('.workspace-module').forEach(section=>{section.hidden=true;});
+  const section=permitted?$(MODULE_SECTIONS[module]):$('module-denied');
+  section.hidden=false;
+  if(!permitted){
+    $('deniedMessage').textContent=denial;
+    setActiveNav(module);
+    return;
+  }
+  setActiveNav(module);
+  if(module==='schedules'){
+    if(!$('importEffective').value)$('importEffective').value=hoyLocal();
+    await loadSchedules();
+  }else if(module==='follow')await loadFollow();
+  else if(module==='cleanFolders')await loadCleanFolders();
+  else if(module==='staff'&&!employeeReady)await init();
+  else if(module==='report'||module==='reviews')setReportRoute(module);
+  else if(module==='dashboard')await loadDashboard();
+}
+async function loadDashboard(){
+  $('dashboardStatus').textContent='Actualizando resumen…';
+  const result=await reportApi('estadoSistema',{});
+  if(!result.ok){$('dashboardStatus').textContent='❌ '+result.msg;return;}
+  $('dashboardPending').textContent=String(result.pendientes);
+  $('dashboardLastMark').textContent=result.ultimaMarca||'Sin marcas';
+  $('dashboardBackup').textContent=result.ultimoRespaldo||'Pendiente';
+  $('dashboardBackupStatus').textContent=result.estadoRespaldo||'Sin ejecutar';
+  $('dashboardStatus').textContent='';
+}
+document.querySelectorAll('[data-module]').forEach(button=>{
+  button.addEventListener('click',()=>showModule(button.dataset.module));
+});
+$('backDashboard').onclick=()=>showModule('dashboard');
+function logout(){
+  sessionStorage.removeItem('rep_tok');sessionStorage.removeItem('rep_info');
+  reportToken='';accessInfo=null;adm=null;
+  history.replaceState(null,'',location.pathname+location.search);
+  location.reload();
+}
+$('logout').onclick=logout;
+window.addEventListener('message',event=>{
+  const frame=$('reportFrame');
+  if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+  if(event.data&&event.data.type==='panel-module'&&['report','reviews'].indexOf(event.data.module)>=0){
+    frame.dataset.route=event.data.module;
+    setActiveNav(event.data.module);
+  }
+  if(event.data&&event.data.type==='panel-session-expired')logout();
+});
 async function loadSchedules(){
   const button=$('refreshSchedules');button.disabled=true;$('scheduleStatus').textContent='Cargando horarios…';
   const r=await reportApi('horariosEmpleadoListar',{});
@@ -152,8 +295,6 @@ function openScheduleEditor(emp){
   });
   $('scheduleEditor').hidden=false;
 }
-$('openSchedules').onclick=async()=>{$('schedulePanel').hidden=false;if(!$('importEffective').value)$('importEffective').value=hoyLocal();await loadSchedules();};
-$('closeSchedules').onclick=()=>{$('schedulePanel').hidden=true;$('scheduleEditor').hidden=true;};
 $('refreshSchedules').onclick=loadSchedules;
 $('cancelSchedule').onclick=()=>{$('scheduleEditor').hidden=true;selectedSchedule=null;};
 $('saveSchedule').onclick=async()=>{
@@ -324,5 +465,4 @@ $('sav').onclick=async()=>{
   if(r.ok){ds=null;$('cons').checked=false;['id','nom','pue','horarioEntrada','horarioSalida'].forEach(i=>$(i).value='');$('horarioVigenteDesde').value=hoyLocal();data=await sync();}
 };
 $('refreshFollow').onclick=loadFollow;
-$('logout').onclick=()=>location.reload();
 </script></body></html>

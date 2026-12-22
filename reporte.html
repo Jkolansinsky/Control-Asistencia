@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Reporte de asistencia</title><meta name="theme-color" content="#E60012"><link rel="stylesheet" href="styles.css">
+<title>Reporte de asistencia</title><meta name="theme-color" content="#2F80ED"><link rel="stylesheet" href="styles.css">
 <script src="face-api.js"></script>
+<script>if(!new URLSearchParams(location.search).has('embed'))location.replace('admin.html#report');</script>
 </head><body>
 <section id="lg" class="screen"><div class="card"><h2>Reporte de asistencia</h2>
 <input id="u" placeholder="Usuario" autocomplete="username" autocapitalize="none"><input id="p" type="password" placeholder="Contraseña" autocomplete="current-password">
@@ -36,10 +37,18 @@
 import {CFG,loadFace,describe,landmarks,yaw} from './core.js';
 const $=i=>document.getElementById(i);let tok=sessionStorage.getItem('rep_tok'),info=JSON.parse(sessionStorage.getItem('rep_info')||'null');
 let pendingDecision=null,approvalStream=null;
+const embedded=new URLSearchParams(location.search).has('embed');
+const notifyParent=module=>{if(embedded)parent.postMessage({type:'panel-module',module},location.origin);};
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function api(action,data){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),170000);
-  try{const r=await fetch(CFG.API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:tok,...data}),signal:c.signal});return await r.json();}
+  try{
+    const r=await fetch(CFG.API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:tok,...data}),signal:c.signal});
+    const result=await r.json();
+    if(embedded&&(!result.ok)&&(result.code==='AUTH'||result.code==='AUTH_EXPIRED'))
+      parent.postMessage({type:'panel-session-expired'},location.origin);
+    return result;
+  }
   catch{return {ok:false,code:'NET',msg:'Sin conexión o tiempo agotado. Intenta de nuevo.'};}finally{clearTimeout(t);}
 }
 const iso=d=>d.toLocaleDateString('sv'),noon=()=>{const t=new Date();t.setHours(12,0,0,0);return t;};
@@ -55,24 +64,37 @@ function show(){
   if(tok&&(!info||!Object.prototype.hasOwnProperty.call(info,'empleadoId'))){
     sessionStorage.removeItem('rep_tok');sessionStorage.removeItem('rep_info');tok=null;info=null;
   }
-  $('lg').hidden=!!tok;$('fm').hidden=!tok;$('rv').hidden=true;if(!tok)return;
+  if(embedded&&!tok){$('lg').hidden=true;parent.postMessage({type:'panel-session-expired'},location.origin);return;}
+  $('lg').hidden=embedded||!!tok;$('fm').hidden=!tok;$('rv').hidden=true;if(!tok)return;
   $('who').textContent=info.usuario+(info.rol==='gerente'?' · '+info.sucursales[0]:' · Administrador');
   $('suc').innerHTML='';info.sucursales.forEach(s=>$('suc').add(new Option(s,s)));$('suc').disabled=info.rol!=='admin';$('mw').hidden=info.rol!=='admin';
   if(!$('ini').value){const [a,z]=rango('s0');$('ini').value=iso(a);$('fin').value=iso(z);}
+  if(embedded){
+    $('out').hidden=true;
+    if(location.hash==='#reviews')showReview();
+    else notifyParent('report');
+  }
 }
 $('go').onclick=async()=>{
   $('lm').textContent='Validando…';const r=await api('reporteLogin',{usuario:$('u').value.trim(),password:$('p').value});
   if(!r.ok){$('lm').textContent='❌ '+r.msg;return;}
   tok=r.token;info=r;sessionStorage.setItem('rep_tok',tok);sessionStorage.setItem('rep_info',JSON.stringify(r));$('p').value='';show();
 };
-$('out').onclick=()=>{sessionStorage.clear();tok=null;location.reload();};
-$('backReport').onclick=()=>{$('rv').hidden=true;$('fm').hidden=false;};
+$('out').onclick=()=>{
+  if(embedded){parent.postMessage({type:'panel-session-expired'},location.origin);return;}
+  sessionStorage.removeItem('rep_tok');sessionStorage.removeItem('rep_info');tok=null;location.reload();
+};
+$('backReport').onclick=()=>{$('rv').hidden=true;$('fm').hidden=false;notifyParent('report');};
 $('openReviews').onclick=showReview;
 $('pdf').onclick=async()=>{
   $('pdf').disabled=true;$('res').hidden=true;$('st').textContent='⏳ Generando PDF… puede tardar hasta 1 minuto. No cierres esta pantalla.';
   const r=await api('reportePdf',{ini:$('ini').value,fin:$('fin').value,sucursal:$('suc').value,modo:$('modo').value});
   $('pdf').disabled=false;
-  if(!r.ok){if(r.code==='AUTH'||r.code==='AUTH_EXPIRED'){sessionStorage.clear();tok=null;show();$('lm').textContent='Sesión vencida. Entra de nuevo.';return;}$('st').textContent='❌ '+r.msg;return;}
+  if(!r.ok){if(r.code==='AUTH'||r.code==='AUTH_EXPIRED'){
+    sessionStorage.removeItem('rep_tok');sessionStorage.removeItem('rep_info');tok=null;
+    if(embedded)parent.postMessage({type:'panel-session-expired'},location.origin);
+    show();$('lm').textContent='Sesión vencida. Entra de nuevo.';return;
+  }$('st').textContent='❌ '+r.msg;return;}
   const f=new File([Uint8Array.from(atob(r.pdf),c=>c.charCodeAt(0))],r.nombre,{type:'application/pdf'}),u=URL.createObjectURL(f);
   $('ver').href=u;$('dl').href=u;$('dl').download=r.nombre;$('res').hidden=false;$('st').textContent='✅ Listo: '+r.nombre;
   $('sh').hidden=!(navigator.canShare&&navigator.canShare({files:[f]}));$('sh').onclick=()=>navigator.share({files:[f],title:r.nombre}).catch(()=>{});
@@ -80,7 +102,7 @@ $('pdf').onclick=async()=>{
 function showReview(){
   const rv=$('rvlist');rv.innerHTML='';
   $('rvwho').textContent=info.usuario+(info.rol==='gerente'?' · '+info.sucursales[0]:' · Todas las sucursales');
-  $('fm').hidden=true;$('rv').hidden=false;loadReviews();
+  $('fm').hidden=true;$('rv').hidden=false;notifyParent('reviews');loadReviews();
 }
 async function loadReviews(){
   $('rvst').textContent='Cargando…';

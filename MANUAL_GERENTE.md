@@ -4,15 +4,12 @@
 
 Tu cuenta está limitada a la sucursal asignada. Puedes consultar y editar horarios de empleados de esa sucursal, revisar sus reportes y atender solicitudes pendientes. No puedes cambiar a otra sucursal desde el reporte.
 
-Se usan dos páginas con la misma cuenta:
-
-- [Administración](./admin.html): horarios y seguimiento de solo lectura.
-- [Reporte de asistencia](./reporte.html): reportes PDF y resolución de revisiones.
+Todas estas secciones están en el panel unificado [Administración](./admin.html). El acceso a **Empleados** y **Evidencias** está restringido a administradores; si seleccionas una sección sin permiso, el panel muestra un aviso. Como gerente solo verás datos de tu sucursal.
 
 ## Administrar horarios
 
 1. Abre `admin.html` e inicia sesión con tu usuario y contraseña.
-2. Pulsa **Administrar horarios** y después **Actualizar empleados**.
+2. Selecciona **Horarios y turnos** en la barra lateral y pulsa **Actualizar horarios**.
 3. Busca al empleado de tu sucursal y pulsa **Editar horario**.
 4. Captura entrada y salida en cada día laborable; deja ambos campos vacíos en los días de descanso y elige **Vigente desde**.
 5. Pulsa **Guardar horario** y confirma el mensaje de éxito.
@@ -25,13 +22,13 @@ Los gerentes solo pueden consultar empleados activos de su sucursal. Si el horar
 
 ## Consultar el seguimiento
 
-En `admin.html`, **Seguimiento de revisiones** muestra solicitudes agrupadas por sucursal y estado. Pulsa **Actualizar seguimiento** para volver a cargar la lista. Esta pantalla es de solo lectura; para responder una solicitud debes usar `reporte.html`.
+En el panel, **Seguimiento** muestra solicitudes agrupadas por sucursal y estado. Pulsa **Actualizar seguimiento** para volver a cargar la lista. Esta pantalla es de solo lectura; para responder una solicitud selecciona **Revisiones** en la barra lateral.
 
 Las solicitudes pendientes permanecen visibles. Las revisiones completadas aparecen en este seguimiento solo durante el día en que se atendieron; el historial no se borra y permanece en las hojas `Revisiones` y `Auditoria`.
 
 ## Generar un reporte PDF
 
-1. Abre `reporte.html` e inicia sesión.
+1. En el panel unificado, selecciona **Asistencia** en la barra lateral.
 2. Verifica que aparezca tu sucursal. La selección está bloqueada para el gerente.
 3. Elige un periodo: semana actual o anterior (jueves a miércoles), quincena actual o anterior, o captura fechas en **Del** y **Al**.
 4. Para fechas personalizadas, usa un rango de hasta 31 días.
@@ -43,7 +40,7 @@ El cálculo de retardo usa el turno semanal vigente para el día de la fecha; lo
 
 ## Revisar solicitudes y autorizaciones
 
-1. En `reporte.html`, pulsa **Revisiones de asistencia y tiempo extra**.
+1. En el panel unificado, selecciona **Revisiones** en la barra lateral.
 2. Pulsa **Actualizar pendientes** y abre la solicitud que corresponda.
 3. Revisa empleado, sucursal, fecha, marca y motivo antes de decidir.
 4. Usa la acción correspondiente:
@@ -83,5 +80,5 @@ La pestaña conserva los detalles anteriores; la búsqueda no elimina el histori
 
 - Verifica sucursal, periodo y motivo antes de aprobar o rechazar.
 - No resuelvas solicitudes fuera de tu sucursal ni compartas tu contraseña.
-- La pantalla de seguimiento de `admin.html` no sustituye la resolución en `reporte.html`.
+- La pantalla de **Seguimiento** no sustituye la resolución en **Revisiones**.
 - No borres ni alteres manualmente las hojas de historial para corregir una marca; usa el flujo de ajuste.

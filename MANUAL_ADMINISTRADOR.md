@@ -4,10 +4,7 @@
 
 La cuenta de administrador puede consultar reportes de todas las sucursales, elegir el modo del reporte, administrar horarios de todas las sucursales y, desde un dispositivo con licencia de administración activa, dar de alta o editar empleados.
 
-Se usan dos páginas con la misma cuenta:
-
-- [Administración](./admin.html): empleados, horarios y seguimiento de solo lectura.
-- [Reporte de asistencia](./reporte.html): reportes PDF y resolución de revisiones.
+Todas estas secciones están en el panel unificado [Administración](./admin.html). La barra lateral mantiene a la vista las funciones y el sistema muestra un aviso cuando el usuario no tiene permiso. La edición de empleados requiere además una licencia de administración activa en el dispositivo.
 
 ## Alta y edición de empleados
 
@@ -39,7 +36,7 @@ No ejecutes `configuracionInicial()` en una hoja que ya esté en uso: es una fun
 
 ## Administrar horarios
 
-1. En `admin.html`, pulsa **Administrar horarios** y **Actualizar empleados**.
+1. En el panel, selecciona **Horarios y turnos** y pulsa **Actualizar horarios**.
 2. Revisa el reporte agrupado por sucursal y puesto.
 3. Pulsa **Editar horario**, captura entrada y salida por cada día laborable; deja ambos campos vacíos en los días de descanso y elige **Vigente desde**.
 4. Pulsa **Guardar horario** y verifica el resultado.
@@ -73,7 +70,7 @@ El reporte PDF incluye las evidencias encontradas en el periodo y los enlaces a 
 
 ## Reportes para todas las sucursales
 
-1. Inicia sesión en `reporte.html`.
+1. En el panel unificado, selecciona **Asistencia** en la barra lateral.
 2. Elige la sucursal o **TODAS**.
 3. Elige semana, quincena o fechas personalizadas. Los periodos personalizados aceptan hasta 31 días.
 4. En **Mostrar**, elige:
@@ -85,7 +82,7 @@ El informe incluye marcas, horas trabajadas, tiempo extra registrado y autorizad
 
 ## Resolver revisiones
 
-En `reporte.html`, abre **Revisiones de asistencia y tiempo extra** y pulsa **Actualizar pendientes**. Revisa los datos antes de resolver:
+En el panel unificado, selecciona **Revisiones** y pulsa **Actualizar pendientes**. Revisa los datos antes de resolver:
 
 - Las justificaciones se aprueban o rechazan.
 - El tiempo extra puede requerir indicar los minutos autorizados; el sistema limita el valor al máximo mostrado. Verifica la autorización interna antes de aprobar.
@@ -93,7 +90,7 @@ En `reporte.html`, abre **Revisiones de asistencia y tiempo extra** y pulsa **Ac
 - Los ajustes de asistencia requieren contraseña y verificación facial. La cuenta que solicitó el ajuste o el empleado al que corresponde no pueden resolverlo.
 - Las incidencias y secuencias se pueden marcar como revisadas o rechazar.
 
-En `admin.html`, **Seguimiento de revisiones** es únicamente de lectura. Las revisiones concluidas se muestran ahí solo durante el día de atención; sus datos permanecen en `Revisiones` y `Auditoria`.
+En el panel unificado, **Seguimiento** es únicamente de lectura. Las revisiones concluidas se muestran ahí solo durante el día de atención; sus datos permanecen en `Revisiones` y `Auditoria`.
 
 ## Buscar detalles por fechas y sucursal
 
