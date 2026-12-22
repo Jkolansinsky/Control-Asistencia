@@ -14,8 +14,10 @@ Se usan dos páginas con la misma cuenta:
 1. Abre `admin.html` e inicia sesión con tu usuario y contraseña.
 2. Pulsa **Administrar horarios** y después **Actualizar empleados**.
 3. Busca al empleado de tu sucursal y pulsa **Editar horario**.
-4. Captura la hora de entrada, la hora de salida y la fecha **Vigente desde**.
+4. Captura entrada y salida en cada día laborable; deja ambos campos vacíos en los días de descanso y elige **Vigente desde**.
 5. Pulsa **Guardar horario** y confirma el mensaje de éxito.
+
+El panel también muestra el reporte por sucursal y puesto. **Descargar horarios / formato CSV** genera un archivo compatible con Excel y Google Sheets, que puedes modificar y volver a importar. También puedes importar `.xlsx`, `.csv`, `.tsv` o una URL/ID de Google Sheets; comparte la hoja con la cuenta propietaria de la aplicación. La fecha de vigencia del panel se usa como valor predeterminado si el archivo no incluye una por empleado. La importación valida todos los empleados, turnos y permisos antes de escribir.
 
 El horario nuevo aplica desde la fecha indicada; los anteriores se conservan en el historial. Confirma la fecha antes de guardar, especialmente si el cambio debe iniciar en una fecha pasada. La tolerancia para la entrada es de 10 minutos: por ejemplo, con horario de 08:00, una entrada a las 08:10 no genera retardo y una a las 08:15 genera 5 minutos.
 
@@ -37,7 +39,7 @@ Las solicitudes pendientes permanecen visibles. Las revisiones completadas apare
 
 El reporte muestra marcas, asistencia, horas trabajadas, tiempo extra registrado y autorizado, retardos e incidencias. La fila **Incidencias (ver hoja)** muestra un conteo compacto; el detalle está en el anexo.
 
-El cálculo de retardo usa el horario individual vigente para la fecha. Una justificación pendiente no elimina el retardo; una aprobada se muestra como justificada y no suma al total de retardos.
+El cálculo de retardo usa el turno semanal vigente para el día de la fecha; los días de descanso no suman como falta. Una justificación pendiente no elimina el retardo; una aprobada se muestra como justificada y no suma al total de retardos.
 
 ## Revisar solicitudes y autorizaciones
 

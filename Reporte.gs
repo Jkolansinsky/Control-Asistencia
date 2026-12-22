@@ -309,8 +309,12 @@ function dibujarReporte_(sh,o){
     dias.forEach((k,c)=>{
       const col=3+c, dd=o.d[k]; if(k>hoyK) return;
       if(!dd||!Object.keys(dd.slots).length){
-        sin++;for(let r=0;r<11;r++){b[r][col]='#e7e6e6';}
+        const horarioSinMarca=horarioEmpleadoEn_(historialHorarios,o.id,k);
+        if(!horarioSinMarca||!horarioSinMarca.descanso)sin++;
+        for(let r=0;r<11;r++){b[r][col]='#e7e6e6';}
         for(let r=0;r<6;r++){v[r][col]='---';f[r][col]='#999999';}
+        if(horarioSinMarca&&horarioSinMarca.descanso)v[9][col]='Descanso';
+        else if(horarioSinMarca)v[9][col]='Falta';
         if(dd&&dd.notes.length){
           const detalle=agregarDetallesIncidencia_(dd.notes,o,k,detalleIncidencias);
           if(detalle){v[10][col]=detalle.conteo;N[10][col]=detalle.claves;}
@@ -330,7 +334,7 @@ function dibujarReporte_(sh,o){
       if(sc&&ec&&ec>sc) v[7][col]=Math.round((ec-sc)/6e4)+' min'; else if(sc) v[7][col]='Sin regreso';
       if(e&&sa&&sa>e){let ms=sa-e; if(sc&&ec&&ec>sc) ms-=ec-sc; v[8][col]=fmtS(ms); tot+=ms; ok++;} else{v[8][col]='---';f[8][col]='#999999'; inc++;}
       const horario=horarioEmpleadoEn_(historialHorarios,o.id,k);
-      if(e&&horario){
+      if(e&&horario&&!horario.descanso){
         const entradaProgramada=minutosHora_(horario.entrada);
         const entradaReal=+Utilities.formatDate(new Date(e),tz,'H')*60+ +Utilities.formatDate(new Date(e),tz,'m');
         const retardo=Math.max(0,entradaReal-entradaProgramada-RETARDO_TOLERANCIA_MIN);
@@ -338,6 +342,8 @@ function dibujarReporte_(sh,o){
         const justificado=/JUSTIFICACIÓN\s+APROBADA:/i.test(notasDia);
         if(retardo&&justificado)v[9][col]='Justificado';
         else if(retardo){v[9][col]=String(retardo);retardoTotal+=retardo;}
+      }else if(e&&horario&&horario.descanso){
+        v[9][col]='Descanso';
       }else if(e){
         v[9][col]='Sin horario';f[9][col]='#999999';
       }

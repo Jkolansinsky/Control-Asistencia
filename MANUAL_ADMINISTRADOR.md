@@ -40,11 +40,13 @@ No ejecutes `configuracionInicial()` en una hoja que ya esté en uso: es una fun
 ## Administrar horarios
 
 1. En `admin.html`, pulsa **Administrar horarios** y **Actualizar empleados**.
-2. Revisa los grupos por sucursal y el horario vigente de cada empleado.
-3. Pulsa **Editar horario**, captura entrada, salida y la fecha **Vigente desde**.
+2. Revisa el reporte agrupado por sucursal y puesto.
+3. Pulsa **Editar horario**, captura entrada y salida por cada día laborable; deja ambos campos vacíos en los días de descanso y elige **Vigente desde**.
 4. Pulsa **Guardar horario** y verifica el resultado.
 
-El horario nuevo se aplica desde la fecha elegida y el historial anterior se conserva en `HorariosEmpleados`. La tolerancia de entrada es de 10 minutos. Verifica la fecha de vigencia antes de guardar, ya que el cambio puede afectar el cálculo de retardos de las fechas incluidas.
+**Descargar horarios / formato CSV** exporta los turnos en un archivo compatible con Excel y Google Sheets. Puedes importar `.xlsx`, `.csv`, `.tsv` o una URL/ID de Google Sheets. Comparte las hojas de cálculo con la cuenta propietaria de la aplicación. La fecha indicada en el panel se usa si una fila no especifica `FECHA_VIGENCIA`. La importación valida el conjunto completo antes de modificar los datos.
+
+El horario nuevo se aplica desde la fecha elegida y el historial anterior se conserva en `TurnosEmpleados`; los horarios diarios antiguos permanecen en `HorariosEmpleados`. Los días de descanso no cuentan como faltas en el reporte de asistencia. La tolerancia de entrada es de 10 minutos.
 
 ## Configurar carpetas de Drive para evidencias de limpieza
 
@@ -102,6 +104,7 @@ En el libro de Google Sheets, abre **Detalle incidencias**, elige fechas en **De
 - `BD`: empleados y datos de reconocimiento.
 - `Registros`: marcas recibidas; los registros históricos pueden estar en archivos `Registros AAAA`.
 - `HorariosEmpleados`: horarios e historial de vigencias.
+- `TurnosEmpleados`: turnos semanales e historial de vigencias.
 - `Revisiones`: solicitudes, justificaciones y decisiones.
 - `Auditoria`: historial de acciones administrativas.
 - `Detalle incidencias`: archivo consultable de detalles del reporte.
