@@ -405,6 +405,7 @@ function horariosMensualesListar_(r,p){
   validarAccesoHorariosMensuales_(p,'consultar');
   const periodo=String(r.periodo||'').trim();
   if(periodo&&!periodoHorarioValido_(periodo))throw new ApiError('BAD','El mes debe tener formato AAAA-MM.');
+  if(r.soloEncabezados===true)return {pestana:HORARIOS_MES_SHEET,encabezados:HORARIOS_MES_HEADERS.slice(0,13),registros:[]};
   const sh=hojaHorariosMensuales_(true),estadoSh=hojaImportacionesHorarios_(),estados={};
   if(estadoSh.getLastRow()>=2)estadoSh.getRange(2,1,estadoSh.getLastRow()-1,HORARIOS_IMPORT_HEADERS.length).getValues().forEach(row=>{
     if(row[2]===true)estados[String(row[0])]=String(row[4]||'');

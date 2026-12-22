@@ -65,12 +65,13 @@
 <p>Los turnos se guardan por empleado y fecha en la pestaña <strong>Horarios Empleados</strong>. Para importar las plantillas de RH, selecciona los cuatro Excel del mismo mes: lunes-jueves, viernes, domingo equipo 1 y domingo equipo 2. Se conservan las barras de colores; las fechas marcadas en cada plantilla determinan la rotación dominical y los turnos identificados como sábado se aplican al día anterior.</p>
 <div class="row"><label>Mes de las plantillas <input id="scheduleMonth" type="month"></label>
 <button id="refreshSchedules" class="btn-info">Actualizar horarios</button>
-<button id="exportSchedules" class="btn-info">Descargar horarios / formato CSV</button>
+<button id="exportSchedules" class="btn-info">Descargar horarios activos CSV</button>
+<button id="exportScheduleTemplate" class="btn-info">Descargar plantilla CSV vacía</button>
 <label>Importar Excel/CSV <input id="scheduleFile" type="file" accept=".xlsx,.csv,.tsv" multiple></label></div>
 <button id="importScheduleFile" class="btn-positive">Importar archivos seleccionados</button>
 <div class="row"><label>Google Sheets (URL o ID) <input id="scheduleSheetId" type="text" autocomplete="off"></label>
 <button id="importScheduleSheet" class="btn-positive">Importar pestaña Horarios Empleados</button></div>
-<p>Un CSV/TSV o Excel de datos debe ser una exportación de esta pestaña. Para Google Sheets se lee la pestaña llamada exactamente <strong>Horarios Empleados</strong>. Los cambios se validan y publican en esa misma pestaña; se conserva el historial de versiones.</p>
+<p>La plantilla CSV vacía muestra los encabezados para importar datos ya estructurados; no sustituye los cuatro Excel de RH a color. La columna interna <code>FIRMA</code> la genera el sistema y no debe llenarse. Para Google Sheets se lee la pestaña llamada exactamente <strong>Horarios Empleados</strong>. Los cambios se validan y publican en esa misma pestaña; se conserva el historial de versiones.</p>
 <p id="scheduleStatus" role="status"></p><div id="scheduleList" class="audit-groups"></div>
 </section>
 <section id="module-follow" class="workspace-module" hidden>
@@ -247,6 +248,11 @@ function csvCell(value){
   if(/^[=+\-@]/.test(text))text="'"+text;
   return '"'+text.replace(/"/g,'""')+'"';
 }
+function downloadScheduleCsv(rows,fileName){
+  const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download=fileName;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 async function loadSchedules(){
   const button=$('refreshSchedules');button.disabled=true;$('scheduleStatus').textContent='Leyendo Horarios Empleados…';
   const periodo=$('scheduleMonth').value;
@@ -282,16 +288,26 @@ async function scheduleCsv(){
     if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
     const rows=[r.encabezados||[]].concat((r.registros||[]).map(item=>item.valores||[]));
     if(rows.length===1){$('scheduleStatus').textContent='No hay registros activos para exportar.';return;}
-    const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
-    const url=URL.createObjectURL(blob),link=document.createElement('a');
-    link.href=url;link.download='horarios-empleados-'+hoyLocal()+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadScheduleCsv(rows,'horarios-empleados-'+hoyLocal()+'.csv');
     $('scheduleStatus').textContent='✅ '+(rows.length-1)+' registros exportados desde Horarios Empleados.';
+  }catch(error){$('scheduleStatus').textContent='❌ '+error.message;}
+  finally{button.disabled=false;}
+}
+async function scheduleCsvTemplate(){
+  const button=$('exportScheduleTemplate');button.disabled=true;$('scheduleStatus').textContent='Preparando plantilla CSV…';
+  try{
+    const r=await reportApi('horariosMensualesListar',{soloEncabezados:true});
+    if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
+    if(!(r.encabezados||[]).length)throw new Error('El sistema no devolvió los encabezados de Horarios Empleados.');
+    downloadScheduleCsv([r.encabezados],'plantilla-horarios-empleados.csv');
+    $('scheduleStatus').textContent='✅ Plantilla CSV descargada con los encabezados aceptados para importar horarios.';
   }catch(error){$('scheduleStatus').textContent='❌ '+error.message;}
   finally{button.disabled=false;}
 }
 $('refreshSchedules').onclick=loadSchedules;
 $('scheduleMonth').onchange=loadSchedules;
 $('exportSchedules').onclick=scheduleCsv;
+$('exportScheduleTemplate').onclick=scheduleCsvTemplate;
 function readScheduleFile(file){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();reader.onload=()=>resolve({fileName:file.name,fileBase64:String(reader.result).split(',')[1]||''});
