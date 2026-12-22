@@ -59,25 +59,19 @@
 <button id="sav" class="btn-positive">Guardar empleado</button><p id="am" role="status"></p></div>
 </section>
 <section id="module-schedules" class="workspace-module" hidden>
-<div class="workspace-page-heading"><div><p>ADMINISTRACIÓN / PERSONAL</p><h1>Horarios y turnos</h1><span>Consulta, edita y carga el horario semanal de tu alcance.</span></div></div>
+<div class="workspace-page-heading"><div><p>ADMINISTRACIÓN / PERSONAL</p><h1>Horarios y turnos</h1><span>Consulta y actualiza los turnos mensuales que usa la checada.</span></div></div>
 <section class="card" id="schedulePanel">
-<h3>Horarios por sucursal</h3>
-<p>El reporte incluye sucursal, puesto, empleado, días laborables y de descanso, horas y vigencia. Usa horas de 24 horas (HH:mm); comparte Google Sheets con la cuenta de Apps Script. La importación admite hasta 1000 empleados y conserva el historial.</p>
+<h3>Horarios que usa la checada</h3>
+<p>Los turnos se guardan por empleado y fecha en la pestaña <strong>Horarios Empleados</strong>. Para importar las plantillas de RH, selecciona los cuatro Excel del mismo mes: lunes-jueves, viernes, domingo equipo 1 y domingo equipo 2. Se conservan las barras de colores; las fechas marcadas en cada plantilla determinan la rotación dominical y los turnos identificados como sábado se aplican al día anterior.</p>
+<div class="row"><label>Mes de las plantillas <input id="scheduleMonth" type="month"></label>
 <button id="refreshSchedules" class="btn-info">Actualizar horarios</button>
 <button id="exportSchedules" class="btn-info">Descargar horarios / formato CSV</button>
-<div class="row"><label>Vigente desde <input id="importEffective" type="date"></label>
-<label>Importar Excel/CSV <input id="scheduleFile" type="file" accept=".xlsx,.csv,.tsv"></label></div>
-<button id="importScheduleFile" class="btn-positive">Importar archivo</button>
+<label>Importar Excel/CSV <input id="scheduleFile" type="file" accept=".xlsx,.csv,.tsv" multiple></label></div>
+<button id="importScheduleFile" class="btn-positive">Importar archivos seleccionados</button>
 <div class="row"><label>Google Sheets (URL o ID) <input id="scheduleSheetId" type="text" autocomplete="off"></label>
-<button id="importScheduleSheet" class="btn-positive">Importar Google Sheets</button></div>
+<button id="importScheduleSheet" class="btn-positive">Importar pestaña Horarios Empleados</button></div>
+<p>Un CSV/TSV o Excel de datos debe ser una exportación de esta pestaña. Para Google Sheets se lee la pestaña llamada exactamente <strong>Horarios Empleados</strong>. Los cambios se validan y publican en esa misma pestaña; se conserva el historial de versiones.</p>
 <p id="scheduleStatus" role="status"></p><div id="scheduleList" class="audit-groups"></div>
-<div id="scheduleEditor" hidden>
-<h4 id="scheduleEmployee"></h4>
-<div id="scheduleDaysEditor"></div>
-<label>Vigente desde <input id="editEffective" type="date"></label>
-<button id="saveSchedule" class="btn-positive">Guardar horario</button>
-<button id="cancelSchedule" class="btn-neutral">Cancelar</button>
-</div>
 </section>
 <section id="module-follow" class="workspace-module" hidden>
 <div class="workspace-page-heading"><div><p>ADMINISTRACIÓN / SEGUIMIENTO</p><h1>Seguimiento</h1><span>Consulta revisiones dentro de tu alcance autorizado.</span></div></div>
@@ -112,7 +106,7 @@
 import {CFG,call,login,sync,loadFace,describe,dist} from './core.js';
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let adm=null,ds=null,data=null,reportToken='',accessInfo=null,employeeReady=false;
-let selectedSchedule=null,scheduleEmployees=[],activeModule='dashboard';
+let activeModule='dashboard';
 const MODULE_SECTIONS={
   dashboard:'module-dashboard',staff:'module-staff',schedules:'module-schedules',
   follow:'module-follow',report:'module-report',reviews:'module-report',
@@ -210,7 +204,7 @@ async function showModule(module){
   }
   setActiveNav(module);
   if(module==='schedules'){
-    if(!$('importEffective').value)$('importEffective').value=hoyLocal();
+    if(!$('scheduleMonth').value)$('scheduleMonth').value=hoyLocal().slice(0,7);
     await loadSchedules();
   }else if(module==='follow')await loadFollow();
   else if(module==='cleanFolders')await loadCleanFolders();
@@ -248,113 +242,88 @@ window.addEventListener('message',event=>{
   }
   if(event.data&&event.data.type==='panel-session-expired')logout();
 });
-async function loadSchedules(){
-  const button=$('refreshSchedules');button.disabled=true;$('scheduleStatus').textContent='Cargando horarios…';
-  const r=await reportApi('horariosEmpleadoListar',{});
-  button.disabled=false;
-  if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
-  const list=$('scheduleList');list.replaceChildren();selectedSchedule=null;$('scheduleEditor').hidden=true;
-  scheduleEmployees=r.empleados||[];
-  const groups={};
-  scheduleEmployees.forEach(emp=>{const key=(emp.sucursal||'Sin sucursal')+'|'+(emp.puesto||'Sin puesto');(groups[key]=groups[key]||[]).push(emp);});
-  if(!Object.keys(groups).length){$('scheduleStatus').textContent='No hay empleados activos en las sucursales disponibles.';return;}
-  $('scheduleStatus').textContent=scheduleEmployees.length+' empleados. Los días vacíos se consideran descanso.';
-  Object.keys(groups).sort((a,b)=>a.localeCompare(b)).forEach(group=>{
-    const section=document.createElement('section');section.className='audit-branch';
-    const title=document.createElement('h4');title.textContent=group.replace('|',' · ')+' · '+groups[group].length;section.append(title);
-    groups[group].forEach(emp=>{
-      const card=document.createElement('article');card.className='audit-item';
-      const name=document.createElement('strong');name.textContent=emp.nombre+' · '+emp.id;
-      const details=document.createElement('p');
-      const days=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
-      details.textContent=emp.dias?
-        days.map((day,i)=>emp.dias[i]&&emp.dias[i].entrada?day+' '+emp.dias[i].entrada+'–'+emp.dias[i].salida:day+' descanso').join(' · ')+' · Vigente desde '+emp.vigenteDesde:
-        (emp.legacy?'Horario anterior '+emp.entrada+'–'+emp.salida+'; días por definir · Vigente desde '+emp.vigenteDesde:'Sin horario semanal asignado');
-      const edit=document.createElement('button');edit.className='btn-info';edit.textContent='Editar horario';
-      edit.onclick=()=>openScheduleEditor(emp);
-      card.append(name,details,edit);section.append(card);
-    });
-    list.append(section);
-  });
-}
-const DIAS_SEMANA=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
-function openScheduleEditor(emp){
-  selectedSchedule=emp;$('scheduleEmployee').textContent=emp.nombre+' · '+emp.id+' · '+emp.sucursal;
-  $('editEffective').value=hoyLocal();
-  const editor=$('scheduleDaysEditor');editor.replaceChildren();
-  DIAS_SEMANA.forEach((day,index)=>{
-    const row=document.createElement('div');row.className='row';
-    const label=document.createElement('strong');label.textContent=day;
-    const entry=document.createElement('label');entry.textContent='Entrada ';
-    const entryInput=document.createElement('input');entryInput.type='time';entryInput.dataset.shift=index;entryInput.dataset.kind='entrada';entry.append(entryInput);
-    const exit=document.createElement('label');exit.textContent='Salida ';
-    const exitInput=document.createElement('input');exitInput.type='time';exitInput.dataset.shift=index;exitInput.dataset.kind='salida';exit.append(exitInput);
-    const shift=emp.dias&&emp.dias[index]||{};
-    entryInput.value=shift.entrada||'';exitInput.value=shift.salida||'';
-    row.append(label,entry,exit);editor.append(row);
-  });
-  $('scheduleEditor').hidden=false;
-}
-$('refreshSchedules').onclick=loadSchedules;
-$('cancelSchedule').onclick=()=>{$('scheduleEditor').hidden=true;selectedSchedule=null;};
-$('saveSchedule').onclick=async()=>{
-  if(!selectedSchedule)return;
-  const vigenteDesde=$('editEffective').value;
-  const dias=DIAS_SEMANA.map((_,index)=>({
-    entrada:$('scheduleDaysEditor').querySelector('[data-shift="'+index+'"][data-kind="entrada"]').value,
-    salida:$('scheduleDaysEditor').querySelector('[data-shift="'+index+'"][data-kind="salida"]').value
-  }));
-  if(!vigenteDesde||!dias.some(x=>x.entrada||x.salida)){ $('scheduleStatus').textContent='Captura una fecha y al menos un turno semanal.';return;}
-  const button=$('saveSchedule');button.disabled=true;$('scheduleStatus').textContent='Guardando horario…';
-  const r=await reportApi('horarioSemanalGuardar',{id:selectedSchedule.id,dias,vigenteDesde});
-  button.disabled=false;
-  if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
-  $('scheduleEditor').hidden=true;selectedSchedule=null;await loadSchedules();
-  if(!$('scheduleStatus').textContent.startsWith('❌'))$('scheduleStatus').textContent='✅ Horario guardado desde '+r.vigenteDesde+'.';
-};
-const CSV_HEADERS=['SUCURSAL','PUESTO','NOMBRE','ID_EMPLEADO','FECHA_VIGENCIA','DIAS_LABORA','DIAS_DESCANSO']
-  .concat(['LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO','DOMINGO'].reduce((all,day)=>all.concat(day+'_ENTRADA',day+'_SALIDA'),[]));
 function csvCell(value){
   let text=String(value==null?'':value);
   if(/^[=+\-@]/.test(text))text="'"+text;
   return '"'+text.replace(/"/g,'""')+'"';
 }
-function scheduleCsv(){
-  const rows=[CSV_HEADERS];
-  scheduleEmployees.forEach(emp=>{
-    const dias=emp.dias||Array.from({length:7},()=>({entrada:'',salida:''}));
-    const workDays=[],restDays=[];
-    if(emp.dias)dias.forEach((shift,index)=>(shift&&shift.entrada?workDays:restDays).push(DIAS_SEMANA[index]));
-    rows.push([emp.sucursal,emp.puesto,emp.nombre,emp.id,emp.vigenteDesde||$('importEffective').value,
-      workDays.join(', '),restDays.join(', ')].concat(dias.reduce((all,shift)=>all.concat(shift.entrada||'',shift.salida||''),[])));
+async function loadSchedules(){
+  const button=$('refreshSchedules');button.disabled=true;$('scheduleStatus').textContent='Leyendo Horarios Empleados…';
+  const periodo=$('scheduleMonth').value;
+  const r=await reportApi('horariosMensualesListar',{periodo});
+  button.disabled=false;
+  if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
+  const list=$('scheduleList');list.replaceChildren();
+  const registros=r.registros||[];
+  $('scheduleStatus').textContent=registros.length+' turnos'+(periodo?' en '+periodo:'')+' leídos desde '+(r.pestana||'Horarios Empleados')+'.';
+  if(!registros.length){const empty=document.createElement('p');empty.textContent='No hay turnos activos para el periodo seleccionado.';list.append(empty);return;}
+  const groups={};
+  registros.forEach(item=>{
+    const row=item.valores||[],key=(row[0]||'')+'|'+(row[3]||'Sin sucursal');
+    (groups[key]=groups[key]||[]).push(item);
   });
-  const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
-  const url=URL.createObjectURL(blob),link=document.createElement('a');
-  link.href=url;link.download='horarios-empleados-'+hoyLocal()+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  Object.keys(groups).sort((a,b)=>a.localeCompare(b)).forEach(group=>{
+    const section=document.createElement('section');section.className='audit-branch';
+    const title=document.createElement('h4');title.textContent=group.replace('|',' · ')+' · '+groups[group].length+' turnos';section.append(title);
+    groups[group].forEach(item=>{
+      const row=item.valores||[],card=document.createElement('article');card.className='audit-item';
+      const name=document.createElement('strong');name.textContent=(item.nombre||row[2])+' · '+row[2];
+      const details=document.createElement('p');
+      details.textContent=row[1]+' · '+(row[10]||'Puesto no indicado')+' · '+row[4]+'–'+row[7]+(row[12]?' · '+row[12]:'');
+      card.append(name,details);section.append(card);
+    });
+    list.append(section);
+  });
 }
+async function scheduleCsv(){
+  const button=$('exportSchedules');button.disabled=true;$('scheduleStatus').textContent='Descargando registros desde Horarios Empleados…';
+  try{
+    const r=await reportApi('horariosMensualesListar',{});
+    if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
+    const rows=[r.encabezados||[]].concat((r.registros||[]).map(item=>item.valores||[]));
+    if(rows.length===1){$('scheduleStatus').textContent='No hay registros activos para exportar.';return;}
+    const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='horarios-empleados-'+hoyLocal()+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    $('scheduleStatus').textContent='✅ '+(rows.length-1)+' registros exportados desde Horarios Empleados.';
+  }catch(error){$('scheduleStatus').textContent='❌ '+error.message;}
+  finally{button.disabled=false;}
+}
+$('refreshSchedules').onclick=loadSchedules;
+$('scheduleMonth').onchange=loadSchedules;
 $('exportSchedules').onclick=scheduleCsv;
+function readScheduleFile(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve({fileName:file.name,fileBase64:String(reader.result).split(',')[1]||''});
+    reader.onerror=()=>reject(new Error('No se pudo leer el archivo '+file.name+'.'));
+    reader.readAsDataURL(file);
+  });
+}
 async function importSchedule(source){
-  const file=$('scheduleFile').files[0],sheetId=$('scheduleSheetId').value.trim();
-  if(source==='file'&&!file){$('scheduleStatus').textContent='Selecciona un archivo .xlsx, .csv o .tsv.';return;}
+  const files=Array.from($('scheduleFile').files),sheetId=$('scheduleSheetId').value.trim();
+  if(source==='file'&&!files.length){$('scheduleStatus').textContent='Selecciona una exportación o los cuatro Excel de horarios.';return;}
   if(source==='sheet'&&!sheetId){$('scheduleStatus').textContent='Captura la URL o el ID de Google Sheets.';return;}
   const button=$(source==='file'?'importScheduleFile':'importScheduleSheet');
   button.disabled=true;$('scheduleStatus').textContent='Validando e importando horarios…';
   try{
-    let payload={vigenteDesde:$('importEffective').value};
+    let payload={periodo:$('scheduleMonth').value},action='horariosMensualesImportar';
     if(source==='sheet')payload.spreadsheetId=sheetId;
-    else{
-      if(file.size>4500000)throw new Error('El archivo supera el límite de 4.5 MB.');
-      const dataUrl=await new Promise((resolve,reject)=>{
-        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('No se pudo leer el archivo.'));
-        reader.readAsDataURL(file);
-      });
-      payload.fileName=file.name;payload.fileBase64=String(dataUrl).split(',')[1]||'';
+    else if(files.length===4&&files.every(file=>/\.xlsx$/i.test(file.name))){
+      if(!payload.periodo)throw new Error('Selecciona el mes y año de las plantillas.');
+      if(files.some(file=>file.size>4500000)||files.reduce((sum,file)=>sum+file.size,0)>18000000)
+        throw new Error('Cada archivo debe pesar como máximo 4.5 MB y el total no debe superar 18 MB.');
+      payload.files=await Promise.all(files.map(readScheduleFile));action='horariosPlantillasImportar';
+    }else{
+      if(files.length!==1)throw new Error('Para las plantillas selecciona exactamente los cuatro Excel; para CSV/TSV selecciona un solo archivo.');
+      if(files[0].size>4500000)throw new Error('El archivo supera el límite de 4.5 MB.');
+      const file=await readScheduleFile(files[0]);payload.fileName=file.fileName;payload.fileBase64=file.fileBase64;
     }
-    const r=await reportApi('horariosSemanalesImportar',payload,170000);
+    const r=await reportApi(action,payload,200000);
     if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
     if(source==='file')$('scheduleFile').value='';else $('scheduleSheetId').value='';
     await loadSchedules();
-    $('scheduleStatus').textContent='✅ Horarios importados: '+r.importados+'.';
+    $('scheduleStatus').textContent='✅ '+r.importados+' turnos publicados en '+(r.pestana||'Horarios Empleados')+
+      (r.periodo?' para '+r.periodo:r.periodos&&r.periodos.length?' para '+r.periodos.join(', '):'')+'.';
   }catch(error){$('scheduleStatus').textContent='❌ '+error.message;}
   finally{button.disabled=false;}
 }

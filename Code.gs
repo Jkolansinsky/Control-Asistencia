@@ -51,6 +51,9 @@ function doPost(e){
     if(a==='auditoriaSeguimiento') return out_(Object.assign({ok:true},auditoriaSeguimiento_(tok_(r.token,'rep'))));
     if(a==='revisionesDecidir') return out_(Object.assign({ok:true},revisionesDecidir_(r,tok_(r.token,'rep'))));
     if(a==='horariosEmpleadoListar') return out_(Object.assign({ok:true},horariosEmpleadoListar_(tok_(r.token,'rep'))));
+    if(a==='horariosMensualesListar') return out_(Object.assign({ok:true},horariosMensualesListar_(r,tok_(r.token,'rep'))));
+    if(a==='horariosMensualesImportar') return out_(Object.assign({ok:true},horariosMensualesImportar_(r,tok_(r.token,'rep'))));
+    if(a==='horariosPlantillasImportar') return out_(Object.assign({ok:true},horariosPlantillasImportar_(r,tok_(r.token,'rep'))));
     if(a==='horarioEmpleadoGuardar') return out_(Object.assign({ok:true},horarioEmpleadoGuardar_(r,tok_(r.token,'rep'))));
     if(a==='horarioSemanalGuardar') return out_(Object.assign({ok:true},horarioSemanalGuardar_(r,tok_(r.token,'rep'))));
     if(a==='horariosSemanalesImportar') return out_(Object.assign({ok:true},horariosSemanalesImportar_(r,tok_(r.token,'rep'))));
@@ -1094,9 +1097,36 @@ function horariosEmpleadosPorEmpleado_(){
     Object.keys(out).forEach(id=>out[id].sort((a,b)=>a.vigenteDesde.localeCompare(b.vigenteDesde)));
   }
   out.semanales=horariosSemanalesPorEmpleado_();
+  out.mensuales=horariosMensualesPorEmpleado_();
   return out;
 }
 function horarioEmpleadoEn_(horarios,id,fecha){
+  const fechaIso=String(fecha||'').trim();
+  if(fechaISOValida_(fechaIso)){
+    const mensual=horarios.mensuales;
+    if(mensual){
+      const periodo=fechaIso.slice(0,7),parts=fechaIso.split('-').map(Number);
+      const date=new Date(Date.UTC(parts[0],parts[1]-1,parts[2]));
+      const periodos=[periodo];
+      if(date.getUTCDay()===6)periodos.push(fechaUTCHorario_(new Date(date.getTime()+864e5)).slice(0,7));
+      const turnos=mensual.dias[String(id||'').trim().toUpperCase()]||{};
+      let periodoActivo='';
+      for(let i=0;i<periodos.length;i++){
+        const candidato=periodos[i];
+        if(!Object.prototype.hasOwnProperty.call(mensual.periodos,candidato))continue;
+        if(!periodoActivo)periodoActivo=candidato;
+        const turno=turnos[fechaIso];
+        if(turno&&turno.periodo===candidato)
+          return {entrada:turno.entrada,salida:turno.salida,vigenteDesde:turno.vigenteDesde};
+      }
+      if(periodoActivo)return {descanso:true,vigenteDesde:periodoActivo+'-01'};
+    }else{
+      const actual=horarioMensualDia_(id,Utilities.parseDate(fechaIso,tz_(),'yyyy-MM-dd'));
+      if(actual.activo)return actual.horario?
+        Object.assign({vigenteDesde:fechaIso.slice(0,7)+'-01'},actual.horario):
+        {descanso:true,vigenteDesde:fechaIso.slice(0,7)+'-01'};
+    }
+  }
   const semanal=horarios.semanales&&horarios.semanales[String(id||'').trim().toUpperCase()]||[];
   let actualSemanal=null;
   semanal.forEach(x=>{if(x.vigenteDesde<=fecha)actualSemanal=x;});
@@ -1202,7 +1232,7 @@ function horarioSemanalGuardar_(r,p){
   }finally{lock.releaseLock();}
 }
 function normalizarEncabezadoHorario_(v){
-  return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'');
+  return String(v||'').replace(/^\uFEFF/,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'');
 }
 function fechaHorarioImportada_(value,defaultDate){
   if(value instanceof Date)return fk_(value);

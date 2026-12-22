@@ -36,14 +36,12 @@ No ejecutes `configuracionInicial()` en una hoja que ya esté en uso: es una fun
 
 ## Administrar horarios
 
-1. En el panel, selecciona **Horarios y turnos** y pulsa **Actualizar horarios**.
-2. Revisa el reporte agrupado por sucursal y puesto.
-3. Pulsa **Editar horario**, captura entrada y salida por cada día laborable; deja ambos campos vacíos en los días de descanso y elige **Vigente desde**.
-4. Pulsa **Guardar horario** y verifica el resultado.
+1. En el panel, selecciona **Horarios y turnos**. Elige el mes de las plantillas y pulsa **Actualizar horarios** para consultar los turnos activos.
+2. Para una programación mensual nueva, selecciona juntos los cuatro archivos `.xlsx` de RH del mismo mes: lunes-jueves, viernes, domingo equipo 1 y domingo equipo 2. Pulsa **Importar archivos seleccionados**.
+3. Las barras de colores determinan las horas y puestos. Las fechas dominicales marcadas en cada archivo asignan los equipos; los nombres que incluyen `(SABADO)` se aplican al sábado anterior. Si un nombre del archivo no coincide con `BD`, agrega su equivalencia e ID a `AliasHorarios` y vuelve a importar.
+4. **Descargar horarios / formato CSV** exporta los registros activos de la pestaña `Horarios Empleados`. Puedes reimportar el CSV/TSV, un Excel que incluya esta pestaña o una URL/ID de Google Sheets con una pestaña llamada exactamente `Horarios Empleados`.
 
-**Descargar horarios / formato CSV** exporta los turnos en un archivo compatible con Excel y Google Sheets. Puedes importar `.xlsx`, `.csv`, `.tsv` o una URL/ID de Google Sheets. Comparte las hojas de cálculo con la cuenta propietaria de la aplicación. La fecha indicada en el panel se usa si una fila no especifica `FECHA_VIGENCIA`. La importación valida el conjunto completo antes de modificar los datos.
-
-El horario nuevo se aplica desde la fecha elegida y el historial anterior se conserva en `TurnosEmpleados`; los horarios diarios antiguos permanecen en `HorariosEmpleados`. Los días de descanso no cuentan como faltas en el reporte de asistencia. La tolerancia de entrada es de 10 minutos.
+La importación valida fechas, IDs, sucursales, horas y duplicados antes de publicar una nueva versión en `Horarios Empleados`. Las versiones anteriores se conservan; los administradores pueden reemplazar los turnos incluidos y los gerentes solo los de su sucursal. Comparte las hojas y archivos de Google Drive con la cuenta que ejecuta Apps Script. La checada y el reporte priorizan el turno mensual de esta pestaña; si el mes no está activo, se conserva el horario de respaldo anterior.
 
 ## Configurar carpetas de Drive para evidencias de limpieza
 
@@ -100,6 +98,8 @@ En el libro de Google Sheets, abre **Detalle incidencias**, elige fechas en **De
 
 - `BD`: empleados y datos de reconocimiento.
 - `Registros`: marcas recibidas; los registros históricos pueden estar en archivos `Registros AAAA`.
+- `Horarios Empleados`: turnos mensuales activos usados por la checada.
+- `HorariosMensuales`: puede quedar como archivo histórico tras la migración.
 - `HorariosEmpleados`: horarios e historial de vigencias.
 - `TurnosEmpleados`: turnos semanales e historial de vigencias.
 - `Revisiones`: solicitudes, justificaciones y decisiones.

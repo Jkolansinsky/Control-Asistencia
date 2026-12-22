@@ -2,21 +2,18 @@
 
 ## Alcance del gerente
 
-Tu cuenta está limitada a la sucursal asignada. Puedes consultar y editar horarios de empleados de esa sucursal, revisar sus reportes y atender solicitudes pendientes. No puedes cambiar a otra sucursal desde el reporte.
+Tu cuenta está limitada a la sucursal asignada. Puedes consultar e importar horarios de empleados de esa sucursal, revisar sus reportes y atender solicitudes pendientes. No puedes cambiar a otra sucursal desde el reporte.
 
 Todas estas secciones están en el panel unificado [Administración](./admin.html). El acceso a **Empleados** y **Evidencias** está restringido a administradores; si seleccionas una sección sin permiso, el panel muestra un aviso. Como gerente solo verás datos de tu sucursal.
 
 ## Administrar horarios
 
 1. Abre `admin.html` e inicia sesión con tu usuario y contraseña.
-2. Selecciona **Horarios y turnos** en la barra lateral y pulsa **Actualizar horarios**.
-3. Busca al empleado de tu sucursal y pulsa **Editar horario**.
-4. Captura entrada y salida en cada día laborable; deja ambos campos vacíos en los días de descanso y elige **Vigente desde**.
-5. Pulsa **Guardar horario** y confirma el mensaje de éxito.
+2. Selecciona **Horarios y turnos** en la barra lateral, elige el mes de las plantillas y pulsa **Actualizar horarios**.
+3. Para importar el horario, selecciona los cuatro Excel de RH del mismo mes (lunes-jueves, viernes, domingo equipo 1 y domingo equipo 2) y pulsa **Importar archivos seleccionados**. Los cambios se limitan a tu sucursal; se conservan los horarios de las demás.
+4. **Descargar horarios / formato CSV** exporta los registros activos de `Horarios Empleados`. Puedes reimportar el CSV/TSV, un Excel con esa pestaña o una hoja de Google Sheets llamada exactamente `Horarios Empleados`.
 
-El panel también muestra el reporte por sucursal y puesto. **Descargar horarios / formato CSV** genera un archivo compatible con Excel y Google Sheets, que puedes modificar y volver a importar. También puedes importar `.xlsx`, `.csv`, `.tsv` o una URL/ID de Google Sheets; comparte la hoja con la cuenta propietaria de la aplicación. La fecha de vigencia del panel se usa como valor predeterminado si el archivo no incluye una por empleado. La importación valida todos los empleados, turnos y permisos antes de escribir.
-
-El horario nuevo aplica desde la fecha indicada; los anteriores se conservan en el historial. Confirma la fecha antes de guardar, especialmente si el cambio debe iniciar en una fecha pasada. La tolerancia para la entrada es de 10 minutos: por ejemplo, con horario de 08:00, una entrada a las 08:10 no genera retardo y una a las 08:15 genera 5 minutos.
+Las barras de colores determinan horas y puestos; las fechas dominicales marcadas asignan los equipos y las filas identificadas como `(SABADO)` se aplican al sábado anterior. Si el nombre del archivo no coincide con `BD`, solicita a un administrador que agregue el alias correspondiente. Comparte las hojas de cálculo con la cuenta que ejecuta Apps Script. La importación valida los registros y conserva versiones anteriores. El reporte y la checada usan el turno mensual activo; la tolerancia de entrada es de 10 minutos.
 
 Los gerentes solo pueden consultar empleados activos de su sucursal. Si el horario no aparece o el empleado pertenece a otra sucursal, solicita apoyo a un administrador.
 
@@ -36,7 +33,7 @@ Las solicitudes pendientes permanecen visibles. Las revisiones completadas apare
 
 El reporte muestra marcas, asistencia, horas trabajadas, tiempo extra registrado y autorizado, retardos e incidencias. La fila **Incidencias (ver hoja)** muestra un conteo compacto; el detalle está en el anexo.
 
-El cálculo de retardo usa el turno semanal vigente para el día de la fecha; los días de descanso no suman como falta. Una justificación pendiente no elimina el retardo; una aprobada se muestra como justificada y no suma al total de retardos.
+El cálculo de retardo usa el turno mensual activo para la fecha; los días sin turno no suman como falta. Una justificación pendiente no elimina el retardo; una aprobada se muestra como justificada y no suma al total de retardos.
 
 ## Revisar solicitudes y autorizaciones
 
