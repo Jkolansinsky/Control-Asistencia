@@ -74,6 +74,7 @@
 <p>En Google Sheets usa <strong>Archivo → Descargar → Microsoft Excel</strong> y sube ese archivo. Los nombres deben coincidir con los empleados registrados.</p>
 <p id="scheduleStatus" role="status"></p><div id="scheduleList" class="audit-groups"></div>
 </section>
+</section>
 <section id="module-follow" class="workspace-module" hidden>
 <div class="workspace-page-heading"><div><p>ADMINISTRACIÓN / SEGUIMIENTO</p><h1>Seguimiento</h1><span>Consulta revisiones dentro de tu alcance autorizado.</span></div></div>
 <section class="card" id="followPanel">
@@ -173,7 +174,7 @@ function setActiveNav(module){
 }
 function setReportRoute(module){
   const frame=$('reportFrame'),route=module==='reviews'?'reviews':'report';
-  const path='reporte.html?embed=1'+(route==='reviews'?'#reviews':'');
+  const path='reporte.html?embed=1&t='+Date.now()+(route==='reviews'?'#reviews':'');
   if(frame.dataset.route!==route){
     frame.dataset.route=route;frame.src=path;
   }
@@ -206,7 +207,6 @@ async function showModule(module){
   setActiveNav(module);
   if(module==='schedules'){
     if(!$('scheduleMonth').value)$('scheduleMonth').value=hoyLocal().slice(0,7);
-    renderScheduleTemplateWizard();
     await loadSchedules();
   }else if(module==='follow')await loadFollow();
   else if(module==='cleanFolders')await loadCleanFolders();
