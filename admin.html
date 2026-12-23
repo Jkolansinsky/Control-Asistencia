@@ -62,24 +62,16 @@
 <div class="workspace-page-heading"><div><p>ADMINISTRACIÓN / PERSONAL</p><h1>Horarios y turnos</h1><span>Consulta y actualiza los turnos mensuales que usa la checada.</span></div></div>
 <section class="card" id="schedulePanel">
 <h3>Horarios que usa la checada</h3>
-<p>Los turnos se guardan por empleado y fecha en la pestaña <strong>Horarios Empleados</strong>. El panel te pedirá paso a paso las cuatro plantillas del mismo mes: lunes-jueves, viernes, domingo equipo 1 y domingo equipo 2. El mes se identifica por el nombre del archivo si lo incluye; el año se toma del selector. Se conservan las barras de colores; las fechas marcadas en cada plantilla determinan la rotación dominical y los turnos identificados como sábado se aplican al día anterior.</p>
+<p>Los turnos se guardan por empleado y fecha en <strong>Horarios Empleados</strong>. Importa un solo Google Sheets que contenga los bloques L-J, viernes, sábado y los dos horarios dominicales. Las celdas con <code>XXXX</code> se consideran descanso. Los domingos se alternan entre el primer y segundo bloque dominical, empezando por el primero en el mes seleccionado.</p>
 <div class="row"><label>Mes de las plantillas <input id="scheduleMonth" type="month"></label>
 <button id="refreshSchedules" class="btn-info">Actualizar horarios</button>
 <button id="exportSchedules" class="btn-info">Descargar horarios activos CSV</button>
 <button id="exportScheduleTemplate" class="btn-info">Descargar plantilla CSV vacía</button></div>
-<h4>Cargar las plantillas de RH paso a paso</h4>
-<p>El sistema te pedirá un archivo a la vez. Los nombres sugeridos deben incluir el tipo de horario y el mes seleccionado. No se requiere un nombre especial para las pestañas dentro del Excel; conserva sus nombres actuales.</p>
-<p id="scheduleTemplatePrompt" role="status"></p>
-<label>Selecciona el archivo del paso actual <input id="scheduleTemplateFile" type="file" accept=".xlsx"></label>
-<ol id="scheduleTemplateList"></ol>
-<div class="row"><button id="restartScheduleTemplates" class="btn-info">Reiniciar carga paso a paso</button>
-<button id="importScheduleTemplates" class="btn-positive" disabled>Importar las cuatro plantillas</button></div>
-<h4>Importar datos ya estructurados</h4>
-<div class="row"><label>CSV/TSV o Excel con pestaña Horarios Empleados <input id="scheduleDataFile" type="file" accept=".xlsx,.csv,.tsv"></label>
-<button id="importScheduleData" class="btn-positive">Importar archivo de datos</button></div>
-<div class="row"><label>Google Sheets (URL o ID) <input id="scheduleSheetId" type="text" autocomplete="off"></label>
-<button id="importScheduleSheet" class="btn-positive">Importar pestaña Horarios Empleados</button></div>
-<p>La plantilla CSV vacía muestra los encabezados para importar datos ya estructurados; no sustituye los cuatro Excel de RH a color. La columna interna <code>FIRMA</code> la genera el sistema y no debe llenarse. Para Google Sheets se lee la pestaña llamada exactamente <strong>Horarios Empleados</strong>. Los cambios se validan y publican en esa misma pestaña; se conserva el historial de versiones.</p>
+<div class="row"><label>Archivo de horarios (.xlsx) <input id="scheduleFile" type="file" accept=".xlsx"></label>
+<label>Primer domingo del mes <select id="scheduleSunday"><option value="">Automático (según el rol de la hoja)</option><option value="1">Trabaja el bloque izquierdo (equipo 1)</option><option value="2">Trabaja el bloque derecho</option></select></label>
+<button id="importScheduleSheet" class="btn-positive">Importar horario</button></div>
+<details><summary>O importar desde un enlace de Google Sheets</summary><label>URL <input id="scheduleSheetId" type="text" autocomplete="off"></label></details>
+<p>En Google Sheets usa <strong>Archivo → Descargar → Microsoft Excel</strong> y sube ese archivo. Los nombres deben coincidir con los empleados registrados.</p>
 <p id="scheduleStatus" role="status"></p><div id="scheduleList" class="audit-groups"></div>
 </section>
 <section id="module-follow" class="workspace-module" hidden>
@@ -314,141 +306,30 @@ async function scheduleCsvTemplate(){
   finally{button.disabled=false;}
 }
 $('refreshSchedules').onclick=loadSchedules;
-$('scheduleMonth').onchange=()=>{resetScheduleTemplateWizard();loadSchedules();};
+$('scheduleMonth').onchange=loadSchedules;
 $('exportSchedules').onclick=scheduleCsv;
 $('exportScheduleTemplate').onclick=scheduleCsvTemplate;
-function readScheduleFile(file){
-  return new Promise((resolve,reject)=>{
-    const reader=new FileReader();reader.onload=()=>resolve({fileName:file.name,fileBase64:String(reader.result).split(',')[1]||''});
-    reader.onerror=()=>reject(new Error('No se pudo leer el archivo '+file.name+'.'));
-    reader.readAsDataURL(file);
-  });
-}
-const SCHEDULE_TEMPLATE_STEPS=[
-  {tipo:'L-J',nombre:'HORARIO_LUNES A JUEVES - '},
-  {tipo:'VIERNES',nombre:'HORARIO_-VIERNES - '},
-  {tipo:'DOMINGO_EQUIPO1',nombre:'HORARIO_DOMINGO-EQUIPO1_ '},
-  {tipo:'DOMINGO_EQUIPO2',nombre:'HORARIO_DOMINGO-EQUIPO2_ '}
-];
-const SCHEDULE_MONTH_NAMES=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
-const scheduleTemplateFiles={};
-let scheduleTemplateStep=0;
-function scheduleFileNameNormalized(name){
-  return String(name||'').replace(/\.xlsx$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-    .toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim().replace(/\s+/g,' ');
-}
-function scheduleTemplateNameMatches(file,step,monthName){
-  const normalized=scheduleFileNameNormalized(file.name);
-  if(!normalized.includes(monthName))return false;
-  if(step.tipo==='L-J')return normalized.includes('LUNES A JUEVES')||/\bL J\b/.test(normalized);
-  if(step.tipo==='VIERNES')return normalized.includes('VIERNES');
-  const team=step.tipo==='DOMINGO_EQUIPO1'?'1':'2';
-  return normalized.includes('DOMINGO')&&new RegExp('EQUIPO\\s*'+team+'\\b').test(normalized);
-}
-function renderScheduleTemplateWizard(){
-  const month=$('scheduleMonth').value,monthNumber=month?Number(month.slice(5,7)):0;
-  const monthName=SCHEDULE_MONTH_NAMES[monthNumber-1]||'MES';
-  const prompt=$('scheduleTemplatePrompt'),input=$('scheduleTemplateFile');
-  const completed=SCHEDULE_TEMPLATE_STEPS.filter(step=>scheduleTemplateFiles[step.tipo]).length;
-  $('importScheduleTemplates').disabled=completed!==SCHEDULE_TEMPLATE_STEPS.length;
-  if(!month){
-    prompt.textContent='Primero selecciona el mes y año de las plantillas.';
-    input.disabled=true;return;
-  }
-  input.disabled=completed===SCHEDULE_TEMPLATE_STEPS.length;
-  if(completed===SCHEDULE_TEMPLATE_STEPS.length){
-    prompt.textContent='Las cuatro plantillas están listas. Verifica la lista y pulsa “Importar las cuatro plantillas”.';
-    return;
-  }
-  const step=SCHEDULE_TEMPLATE_STEPS[scheduleTemplateStep];
-  prompt.textContent='Paso '+(scheduleTemplateStep+1)+' de 4: selecciona '+step.tipo+
-    '. Nombre esperado: '+step.nombre+monthName+'.xlsx. La pestaña dentro del libro puede conservar su nombre actual.';
-}
-function resetScheduleTemplateWizard(){
-  Object.keys(scheduleTemplateFiles).forEach(key=>delete scheduleTemplateFiles[key]);
-  scheduleTemplateStep=0;$('scheduleTemplateFile').value='';$('scheduleTemplateList').replaceChildren();
-  renderScheduleTemplateWizard();
-}
-$('scheduleTemplateFile').onchange=async()=>{
-  const file=$('scheduleTemplateFile').files[0];
-  if(!file)return;
-  const step=SCHEDULE_TEMPLATE_STEPS[scheduleTemplateStep],month=$('scheduleMonth').value;
-  const monthName=SCHEDULE_MONTH_NAMES[Number(month.slice(5,7))-1];
-  if(!/\.xlsx$/i.test(file.name)){
-    $('scheduleStatus').textContent='❌ El archivo debe terminar en .xlsx (revisa que no diga .xlxss).';
-    $('scheduleTemplateFile').value='';return;
-  }
-  if(file.size>4500000){
-    $('scheduleStatus').textContent='❌ Cada archivo debe pesar como máximo 4.5 MB.';
-    $('scheduleTemplateFile').value='';return;
-  }
-  if(!scheduleTemplateNameMatches(file,step,monthName)){
-    $('scheduleStatus').textContent='❌ Este paso requiere un archivo cuyo nombre incluya '+step.tipo+' y '+monthName+'.';
-    $('scheduleTemplateFile').value='';return;
-  }
-  try{
-    scheduleTemplateFiles[step.tipo]=await readScheduleFile(file);
-    const item=document.createElement('li');item.textContent=step.tipo+': '+file.name;$('scheduleTemplateList').append(item);
-    scheduleTemplateStep++;
-    $('scheduleStatus').textContent='Archivo agregado: '+file.name;
-    $('scheduleTemplateFile').value='';
-    renderScheduleTemplateWizard();
-  }catch(error){$('scheduleStatus').textContent='❌ '+error.message;}
-};
-$('restartScheduleTemplates').onclick=resetScheduleTemplateWizard;
-$('importScheduleTemplates').onclick=async()=>{
-  const button=$('importScheduleTemplates'),files=SCHEDULE_TEMPLATE_STEPS.map(step=>scheduleTemplateFiles[step.tipo]);
-  if(files.some(file=>!file)){ $('scheduleStatus').textContent='Completa los cuatro pasos antes de importar.';return; }
-  const month=$('scheduleMonth').value;
-  if(!month){$('scheduleStatus').textContent='Selecciona el mes y año de las plantillas.';return;}
-  if(files.reduce((total,file)=>total+file.fileBase64.length,0)>24000000){
-    $('scheduleStatus').textContent='❌ El tamaño total de los archivos supera el límite de importación.';
-    return;
-  }
-  button.disabled=true;$('scheduleStatus').textContent='Validando e importando las cuatro plantillas…';
-  try{
-    const r=await reportApi('horariosPlantillasImportar',{periodo:month,files},200000);
-    if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
-    await loadSchedules();
-    $('scheduleStatus').textContent='✅ '+r.importados+' turnos publicados en '+(r.pestana||'Horarios Empleados')+
-      (r.periodo?' para '+r.periodo:'')+'.';
-    resetScheduleTemplateWizard();
-  }catch(error){$('scheduleStatus').textContent='❌ '+error.message;}
-  finally{button.disabled=false;renderScheduleTemplateWizard();}
-};
-async function importScheduleData(){
-  const file=$('scheduleDataFile').files[0],button=$('importScheduleData');
-  if(!file){$('scheduleStatus').textContent='Selecciona un CSV/TSV o Excel con datos estructurados.';return;}
-  if(file.size>4500000){$('scheduleStatus').textContent='❌ El archivo supera el límite de 4.5 MB.';return;}
-  button.disabled=true;$('scheduleStatus').textContent='Validando e importando datos de horarios…';
-  try{
-    const data=await readScheduleFile(file);
-    const r=await reportApi('horariosMensualesImportar',{periodo:$('scheduleMonth').value,fileName:data.fileName,fileBase64:data.fileBase64},200000);
-    if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
-    $('scheduleDataFile').value='';
-    await loadSchedules();
-    $('scheduleStatus').textContent='✅ '+r.importados+' turnos publicados en Horarios Empleados'+
-      (r.periodos&&r.periodos.length?' para '+r.periodos.join(', '):'')+'.';
-  }catch(error){$('scheduleStatus').textContent='❌ '+error.message;}
-  finally{button.disabled=false;}
-}
 async function importScheduleSheet(){
   const sheetId=$('scheduleSheetId').value.trim(),button=$('importScheduleSheet');
-  if(!sheetId){$('scheduleStatus').textContent='Captura la URL o el ID de Google Sheets.';return;}
-  button.disabled=true;$('scheduleStatus').textContent='Validando e importando desde Google Sheets…';
+  const file=$('scheduleFile').files[0];
+  if(!file&&!sheetId){$('scheduleStatus').textContent='Selecciona el archivo .xlsx de horarios.';return;}
+  button.disabled=true;$('scheduleStatus').textContent='Validando e importando horarios…';
   try{
-    const r=await reportApi('horariosMensualesImportar',{periodo:$('scheduleMonth').value,spreadsheetId:sheetId},200000);
+    const data={periodo:$('scheduleMonth').value,primerDomingo:$('scheduleSunday').value};
+    if(file){
+      data.fileName=file.name;
+      data.fileBase64=await new Promise((ok,ko)=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.onerror=()=>ko(new Error('No se pudo leer el archivo.'));f.readAsDataURL(file);});
+    }else data.spreadsheetUrl=sheetId;
+    const r=await reportApi('horarioUnicoImportar',data,200000);
     if(!r.ok){$('scheduleStatus').textContent='❌ '+r.msg;return;}
-    $('scheduleSheetId').value='';
     await loadSchedules();
-    $('scheduleStatus').textContent='✅ '+r.importados+' turnos publicados en Horarios Empleados'+
-      (r.periodos&&r.periodos.length?' para '+r.periodos.join(', '):'')+'.';
+    $('scheduleStatus').textContent='✅ '+r.importados+' turnos publicados en Horarios Empleados desde la pestaña "'+
+      r.hojaOrigen+'" para '+r.periodo+'.'+
+      (r.omitidos&&r.omitidos.length?' ⚠️ Sin turnos porque no coinciden con un empleado registrado: '+r.omitidos.join(', ')+'.':'');
   }catch(error){$('scheduleStatus').textContent='❌ '+error.message;}
   finally{button.disabled=false;}
 }
-$('importScheduleData').onclick=importScheduleData;
 $('importScheduleSheet').onclick=importScheduleSheet;
-renderScheduleTemplateWizard();
 async function loadCleanFolders(){
   const button=$('refreshCleanFolders');button.disabled=true;$('cleanFolderStatus').textContent='Cargando configuración…';
   const result=await reportApi('limpiezaCarpetasListar',{});

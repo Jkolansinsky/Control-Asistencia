@@ -53,7 +53,7 @@ function doPost(e){
     if(a==='horariosEmpleadoListar') return out_(Object.assign({ok:true},horariosEmpleadoListar_(tok_(r.token,'rep'))));
     if(a==='horariosMensualesListar') return out_(Object.assign({ok:true},horariosMensualesListar_(r,tok_(r.token,'rep'))));
     if(a==='horariosMensualesImportar') return out_(Object.assign({ok:true},horariosMensualesImportar_(r,tok_(r.token,'rep'))));
-    if(a==='horariosPlantillasImportar') return out_(Object.assign({ok:true},horariosPlantillasImportar_(r,tok_(r.token,'rep'))));
+    if(a==='horarioUnicoImportar') return out_(Object.assign({ok:true},horarioUnicoImportar_(r,tok_(r.token,'rep'))));
     if(a==='horarioEmpleadoGuardar') return out_(Object.assign({ok:true},horarioEmpleadoGuardar_(r,tok_(r.token,'rep'))));
     if(a==='horarioSemanalGuardar') return out_(Object.assign({ok:true},horarioSemanalGuardar_(r,tok_(r.token,'rep'))));
     if(a==='horariosSemanalesImportar') return out_(Object.assign({ok:true},horariosSemanalesImportar_(r,tok_(r.token,'rep'))));
