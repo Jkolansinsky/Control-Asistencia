@@ -7,10 +7,6 @@ const CFG={
   MARCAS_EXTRA:['Entrada Tiempo Extra','Salida Tiempo Extra'],
   RADIO_M:200, ACC_MAX:150, BLOQUEAR_FUERA:false, RECIENTES:1500, TOKEN_H:24, TURNO_H:16, FACE_APPROVAL_UMBRAL:0.5 // TURNO_H: horas máximas que dura un turno abierto
 };
-const TURNOS_HEADERS=['ID','DIA','ENTRADA','SALIDA_COMIDA','ENTRADA_COMIDA','SALIDA','TOLERANCIA_MIN','ACTUALIZADO','ACTUALIZADO_POR','COMIDA_CUENTA','COMIDA_MINUTOS'];
-const HORARIO_SEMANAL_SHEET='Horario semanal';
-const HORARIO_SEMANAL_HEADERS_ANTERIORES=['ID','ACTIVAR HORARIO','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO','DOMINGO','ENTRADA','SALIDA','COMIDA_MINUTOS','TOLERANCIA_MIN','COMIDA_CUENTA'];
-const HORARIO_SEMANAL_HEADERS=['ID','ACTIVAR HORARIO','LUNES_A','MARTES_A','MIERCOLES_A','JUEVES_A','VIERNES_A','SABADO_A','DOMINGO_A','LUNES_B','MARTES_B','MIERCOLES_B','JUEVES_B','VIERNES_B','SABADO_B','DOMINGO_B','ENTRADA','SALIDA','COMIDA_MINUTOS','TOLERANCIA_MIN','COMIDA_CUENTA','INICIO_SEMANA_A'];
 const HORARIOS_EMPLEADO_HEADERS=['EMPLEADO_ID','ENTRADA','SALIDA','VIGENTE_DESDE','ACTUALIZADO','ACTUALIZADO_POR'];
 const TURNOS_EMPLEADO_HEADERS=['EMPLEADO_ID','VIGENTE_DESDE','HORARIO_SEMANAL_JSON','ACTUALIZADO','ACTUALIZADO_POR'];
 const DIAS_TURNO=['LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO','DOMINGO'];
@@ -50,13 +46,8 @@ function doPost(e){
     if(a==='revisionesList') return out_(Object.assign({ok:true},revisionesList_(tok_(r.token,'rep'))));
     if(a==='auditoriaSeguimiento') return out_(Object.assign({ok:true},auditoriaSeguimiento_(tok_(r.token,'rep'))));
     if(a==='revisionesDecidir') return out_(Object.assign({ok:true},revisionesDecidir_(r,tok_(r.token,'rep'))));
-    if(a==='horariosEmpleadoListar') return out_(Object.assign({ok:true},horariosEmpleadoListar_(tok_(r.token,'rep'))));
     if(a==='horariosMensualesListar') return out_(Object.assign({ok:true},horariosMensualesListar_(r,tok_(r.token,'rep'))));
-    if(a==='horariosMensualesImportar') return out_(Object.assign({ok:true},horariosMensualesImportar_(r,tok_(r.token,'rep'))));
     if(a==='horarioUnicoImportar') return out_(Object.assign({ok:true},horarioUnicoImportar_(r,tok_(r.token,'rep'))));
-    if(a==='horarioEmpleadoGuardar') return out_(Object.assign({ok:true},horarioEmpleadoGuardar_(r,tok_(r.token,'rep'))));
-    if(a==='horarioSemanalGuardar') return out_(Object.assign({ok:true},horarioSemanalGuardar_(r,tok_(r.token,'rep'))));
-    if(a==='horariosSemanalesImportar') return out_(Object.assign({ok:true},horariosSemanalesImportar_(r,tok_(r.token,'rep'))));
     const lic=tok_(r.token,'dev'); let res;
     switch(a){
       case 'bootstrap': res=bootstrap_(r); break;
@@ -69,12 +60,6 @@ function doPost(e){
       case 'guardarEmpleado': {
         const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
         res=guardar_(r,ad.u); break; }
-      case 'leerHorario': case 'guardarHorario': {
-        const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
-        res=a==='leerHorario'?leerHorario_(r):guardarHorario_(r,ad.u); break; }
-      case 'estadoImportacionHorarios': {
-        const ad=tok_(r.adminToken,'adm'); if(ad.lic!==lic.lic) throw new ApiError('AUTH','Sesión no válida');
-        res=estadoImportacionHorarios_(r); break; }
       default: throw new ApiError('BAD','Acción no válida');
     }
     return out_(Object.assign({ok:true},res));
@@ -123,28 +108,12 @@ function activar_(r){
 const ver_=()=>PropertiesService.getScriptProperties().getProperty('VER')||'0';
 function bump_(){PropertiesService.getScriptProperties().setProperty('VER',String(Date.now()));const c=CacheService.getScriptCache();c.remove('EMP');c.remove('SUC');}
 function onEdit(e){
-  const sh=e.range.getSheet(),n=sh.getName();
-  if(n===HORARIO_SEMANAL_SHEET){
-    const first=Math.max(2,e.range.getRow()),last=e.range.getLastRow();let error='';
-    for(let row=first;row<=last;row++){
-      const values=sh.getRange(row,1,1,HORARIO_SEMANAL_HEADERS.length).getValues()[0];
-      error=validarFilaHorarioSemanal_(values,sh,row);
-      if(error)break;
-    }
-    if(error)SpreadsheetApp.getActiveSpreadsheet().toast(error,'Horario semanal',8);
-  }else if(n==='BD'||n==='Sucursales')bump_();
+  const n=e.range.getSheet().getName();
+  if(n==='BD'||n==='Sucursales')bump_();
 }
 function bootstrap_(r){
   const v=ver_(); if(r.version&&r.version===v) return {unchanged:true,version:v};
   return {version:v,sucursales:sucursales_(),empleados:empleadosConRostro_()};
-}
-function hojaTurnos_(){
-  const ss=ss_(); let sh=ss.getSheetByName('Turnos');
-  if(!sh){sh=ss.insertSheet('Turnos');sh.getRange(1,1,1,TURNOS_HEADERS.length).setValues([TURNOS_HEADERS]);sh.setFrozenRows(1);return sh;}
-  if(sh.getMaxColumns()<TURNOS_HEADERS.length)sh.insertColumnsAfter(sh.getMaxColumns(),TURNOS_HEADERS.length-sh.getMaxColumns());
-  const header=sh.getRange(1,1,1,TURNOS_HEADERS.length).getValues()[0];
-  if(TURNOS_HEADERS.some((x,i)=>String(header[i]||'')!==x)){sh.getRange(1,1,1,TURNOS_HEADERS.length).setValues([TURNOS_HEADERS]);sh.setFrozenRows(1);}
-  return sh;
 }
 function horaTxt_(v){
   if(v instanceof Date) return Utilities.formatDate(v,tz_(),'HH:mm');
@@ -153,216 +122,6 @@ function horaTxt_(v){
     if(minutos!=null){const normal=((minutos%1440)+1440)%1440;return ('0'+Math.floor(normal/60)).slice(-2)+':'+('0'+normal%60).slice(-2);}
   }
   const s=String(v||'').trim(); return /^\d{1,2}:\d{2}$/.test(s)?('0'+s).slice(-5):s;
-}
-function lunesSemanaA_(fecha){
-  const ymd=Utilities.formatDate(fecha,tz_(),'yyyy-MM-dd').split('-').map(Number);
-  const dia=+Utilities.formatDate(fecha,tz_(),'u');
-  const lunes=new Date(Date.UTC(ymd[0],ymd[1]-1,ymd[2]-(dia-1))).toISOString().slice(0,10);
-  return Utilities.parseDate(lunes,tz_(),'yyyy-MM-dd');
-}
-function semanaHorarioA_(fecha,inicioSemanaA){
-  const actual=Utilities.formatDate(fecha,tz_(),'yyyy-MM-dd').split('-').map(Number);
-  const inicio=Utilities.formatDate(inicioSemanaA,tz_(),'yyyy-MM-dd').split('-').map(Number);
-  const diferencia=(Date.UTC(actual[0],actual[1]-1,actual[2])-Date.UTC(inicio[0],inicio[1]-1,inicio[2]))/86400000;
-  const indice=Math.floor(diferencia/7);
-  return ((indice%2)+2)%2===0;
-}
-function hojaHorarioSemanal_(){
-  const ss=ss_();let sh=ss.getSheetByName(HORARIO_SEMANAL_SHEET);
-  if(!sh)sh=ss.insertSheet(HORARIO_SEMANAL_SHEET);
-  let configurar=false;
-  if(sh.getLastRow()===0){
-    sh.getRange(1,1,1,HORARIO_SEMANAL_HEADERS.length).setValues([HORARIO_SEMANAL_HEADERS]);
-    configurar=true;
-  }else{
-    const header=sh.getRange(1,1,1,HORARIO_SEMANAL_HEADERS_ANTERIORES.length).getValues()[0];
-    if(HORARIO_SEMANAL_HEADERS_ANTERIORES.every((value,i)=>String(header[i]||'')===value)){
-      const last=sh.getLastRow(),oldRows=last>=2?sh.getRange(2,1,last-1,HORARIO_SEMANAL_HEADERS_ANTERIORES.length).getValues():[];
-      const anchor=lunesSemanaA_(new Date());
-      const migrated=oldRows.map(row=>{
-        const days=row.slice(2,9);
-        return [row[0],row[1]].concat(days,days,row.slice(9,14),[anchor]);
-      });
-      if(sh.getMaxColumns()<HORARIO_SEMANAL_HEADERS.length)sh.insertColumnsAfter(sh.getMaxColumns(),HORARIO_SEMANAL_HEADERS.length-sh.getMaxColumns());
-      sh.getRange(1,1,1,HORARIO_SEMANAL_HEADERS.length).setValues([HORARIO_SEMANAL_HEADERS]);
-      if(migrated.length)sh.getRange(2,1,migrated.length,HORARIO_SEMANAL_HEADERS.length).setValues(migrated);
-      configurar=true;
-    }else{
-      const current=sh.getRange(1,1,1,HORARIO_SEMANAL_HEADERS.length).getValues()[0];
-      if(HORARIO_SEMANAL_HEADERS.some((value,i)=>String(current[i]||'')!==value)){
-        throw new Error('La pestaña "'+HORARIO_SEMANAL_SHEET+'" ya existe con encabezados diferentes. Revisa sus encabezados antes de continuar.');
-      }
-    }
-  }
-  if(configurar){
-    sh.setFrozenRows(1);
-    sh.getRange(1,1,1,HORARIO_SEMANAL_HEADERS.length).setFontWeight('bold').setBackground('#374151').setFontColor('#ffffff');
-    const dayNotes=Array.from({length:14},(_,i)=>'Marca si trabaja este día de la semana '+(i<7?'A':'B')+'. La entrada, salida y comida se comparten entre los días marcados.');
-    sh.getRange(1,1,1,HORARIO_SEMANAL_HEADERS.length).setNotes([[
-      'ID del empleado (debe coincidir con la hoja BD).',
-      'Activa esta fila para usar este horario en lugar de los datos antiguos de Turnos.',
-      ...dayNotes,
-      'Hora de entrada (HH:mm), compartida entre los días seleccionados.',
-      'Hora de salida (HH:mm), compartida entre los días seleccionados.',
-      'Duración de comida en minutos; deja vacío si no aplica. Si se indica, debe ser al menos 30.',
-      'Tolerancia en minutos (0 a 240); vacío equivale a 15.',
-      'Marca si la comida cuenta como parte de la jornada.',
-      'Lunes que inicia la semana A. La semana siguiente es B y se alternan.'
-    ]]);
-    const rows=Math.max(1,sh.getMaxRows()-1),checkbox=SpreadsheetApp.newDataValidation().requireCheckbox().build();
-    sh.getRange(2,2,rows,15).setDataValidation(checkbox);
-    sh.getRange(2,21,rows,1).setDataValidation(checkbox);
-    sh.getRange(2,22,rows,1).setDataValidation(SpreadsheetApp.newDataValidation().requireDate().build());
-    sh.getRange(2,1,rows,1).setNumberFormat('@');
-    sh.getRange(2,17,rows,2).setNumberFormat('hh:mm');
-    sh.getRange(2,19,rows,2).setNumberFormat('0');
-    sh.getRange(2,22,rows,1).setNumberFormat('dd/MM/yyyy');
-    sh.setColumnWidth(1,130);sh.setColumnWidth(2,140);sh.setColumnWidths(3,14,115);
-    sh.setColumnWidths(17,2,105);sh.setColumnWidths(19,2,145);
-    sh.setColumnWidth(21,190);sh.setColumnWidth(22,155);
-  }
-  return sh;
-}
-function filaNuevaHorarioSemanal_(id){
-  return [id,false].concat(new Array(14).fill(false),['','','',15,false,lunesSemanaA_(new Date())]);
-}
-function asegurarFilaHorarioSemanal_(id,sh){
-  sh=sh||hojaHorarioSemanal_();
-  const last=sh.getLastRow(),ids=last>=2?sh.getRange(2,1,last-1,1).getValues():[];
-  if(ids.some(row=>String(row[0]||'').trim().toUpperCase()===id))return;
-  sh.getRange(last+1,1,1,HORARIO_SEMANAL_HEADERS.length).setValues([filaNuevaHorarioSemanal_(id)]);
-}
-function sincronizarEmpleadosHorarioSemanal_(){
-  const sh=hojaHorarioSemanal_(),bd=ss_().getSheetByName('BD'),count=bd.getLastRow()-1;
-  if(count<1)return;
-  const known=sh.getLastRow()>=2?sh.getRange(2,1,sh.getLastRow()-1,1).getValues().reduce((out,row)=>{
-    const id=String(row[0]||'').trim().toUpperCase();if(id)out[id]=true;return out;
-  },{}):{};
-  const ids=bd.getRange(2,1,count,1).getDisplayValues().map(row=>String(row[0]||'').trim().toUpperCase()).filter(id=>id&&!known[id]);
-  if(ids.length)sh.getRange(sh.getLastRow()+1,1,ids.length,HORARIO_SEMANAL_HEADERS.length).setValues(ids.map(filaNuevaHorarioSemanal_));
-}
-function validarFilaHorarioSemanal_(row,sh,rowNumber,actualizarNota){
-  const id=String(row[0]||'').trim().toUpperCase();
-  let error=!id&&row[1]===true?'Captura el ID del empleado en la columna A.':'';
-  if(!id&&!error){if(sh)sh.getRange(rowNumber,1).clearNote().setBackground(null);return '';}
-  if(!error&&!/^[A-Z0-9]{3,12}$/.test(id))error='ID inválido: usa de 3 a 12 letras o números.';
-  if(!error&&!empMap_()[id])error='No existe un empleado con este ID en la hoja BD.';
-  if(!error&&row.slice(1,16).some(value=>value!==true&&value!==false&&value!==''))error='Usa las casillas para activar el horario y seleccionar los días.';
-  if(!error&&row[20]!==true&&row[20]!==false&&row[20]!=='')error='Usa la casilla para indicar si la comida cuenta como jornada.';
-  if(!error&&sh){
-    const ids=sh.getRange(2,1,Math.max(1,sh.getLastRow()-1),1).getDisplayValues();
-    if(ids.filter(value=>String(value[0]||'').trim().toUpperCase()===id).length>1)error='ID duplicado en la pestaña de horarios.';
-  }
-  if(!error&&row[1]===true){
-    const days=row.slice(2,16);
-    if(!days.some(value=>value===true))error='Selecciona al menos un día entre las semanas A y B.';
-    const start=minutosHora_(horaTxt_(row[16])),endValue=minutosHora_(horaTxt_(row[17]));
-    if(!error&&(start==null||endValue==null||start===endValue))error='Captura una entrada y salida válidas para los días seleccionados.';
-    const meal=row[18]===''||row[18]==null?null:Number(row[18]);
-    if(!error&&meal!=null&&(!Number.isInteger(meal)||meal<30))error='La duración de comida debe ser un número entero de al menos 30 minutos.';
-    if(!error&&meal!=null){
-      const end=endValue<=start?endValue+1440:endValue;
-      if(meal>=end-start)error='La comida debe durar menos que el turno.';
-    }
-    const tolerance=row[19]===''||row[19]==null?15:Number(row[19]);
-    if(!error&&(!Number.isInteger(tolerance)||tolerance<0||tolerance>240))error='La tolerancia debe ser un número entero entre 0 y 240 minutos.';
-    const anchor=row[21] instanceof Date&&!isNaN(row[21].getTime())?row[21]:null;
-    if(!error&&(!anchor||+Utilities.formatDate(anchor,tz_(),'u')!==1))error='INICIO_SEMANA_A debe ser una fecha válida que caiga en lunes.';
-  }
-  if(sh){
-    const cell=sh.getRange(rowNumber,1);
-    if(error)cell.setNote(error).setBackground('#fce8e6');
-    else if(actualizarNota!==false)cell.clearNote().setBackground(null);
-  }
-  return error;
-}
-function leerHorario_(r){
-  const id=String(r.id||'').trim().toUpperCase();
-  if(!/^[A-Z0-9]{3,12}$/.test(id)) throw new ApiError('BAD','ID inválido.');
-  const sh=hojaTurnos_(), last=sh.getLastRow(), out=Array.from({length:7},(_,i)=>({dia:i+1,activo:false,entrada:'',salidaComida:'',entradaComida:'',salida:'',tolerancia:15}));
-  if(last>=2) sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues().forEach(x=>{
-    if(String(x[0]).trim().toUpperCase()!==id) return;
-    const d=+x[1]; if(d<1||d>7) return;
-    out[d-1]={dia:d,activo:true,entrada:horaTxt_(x[2]),salidaComida:horaTxt_(x[3]),entradaComida:horaTxt_(x[4]),salida:horaTxt_(x[5]),tolerancia:+x[6]||0,comidaCuenta:x[9]===true,breakMinutes:x[10]||''};
-  });
-  return {id,horarios:out};
-}
-function guardarHorario_(r,usuario){
-  const id=String(r.id||'').trim().toUpperCase(), hs=r.horarios;
-  if(!/^[A-Z0-9]{3,12}$/.test(id)||!Array.isArray(hs)||hs.length!==7) throw new ApiError('BAD','Horario incompleto.');
-  if(!empMap_()[id]) throw new ApiError('NO_EMP','El empleado no existe.');
-  const rows=[], hm=s=>{const m=String(s||'').match(/^([01]\d|2[0-3]):([0-5]\d)$/);return m?+m[1]*60 + +m[2]:null;};
-  hs.forEach((h,i)=>{
-    if(!h.activo) return;
-    const en=hm(h.entrada), sa=hm(h.salida), so=hm(h.salidaComida), ei=hm(h.entradaComida), tol=Number(h.tolerancia);
-    const breakMinutes=h.breakMinutes==null||h.breakMinutes===''?null:Number(h.breakMinutes);
-    if(en==null||sa==null||!Number.isInteger(tol)||tol<0||tol>240) throw new ApiError('BAD','Revisa entrada, salida y tolerancia (0-240 min) del día '+(i+1)+'.');
-    if(breakMinutes!=null&&(!Number.isInteger(breakMinutes)||breakMinutes<30)) throw new ApiError('BAD','La comida debe ser de al menos 30 minutos el día '+(i+1)+'.');
-    if(en===sa) throw new ApiError('BAD','La entrada y salida no pueden ser iguales.');
-    const end=sa<=en?sa+1440:sa;
-    if(breakMinutes!=null&&(h.salidaComida||h.entradaComida)) throw new ApiError('BAD','Captura la duración de comida o las horas exactas, no ambas, el día '+(i+1)+'.');
-    if(breakMinutes!=null&&breakMinutes>=end-en) throw new ApiError('BAD','La comida debe durar menos que el turno del día '+(i+1)+'.');
-    if((h.salidaComida||h.entradaComida)&&(so==null||ei==null||so===ei)) throw new ApiError('BAD','Captura ambas horas de comida del día '+(i+1)+'.');
-    if(so!=null){
-      let a=so<=en?so+1440:so, b=ei<=en?ei+1440:ei;
-      if(b<=a) b+=1440;
-      if(a<=en||b>=end) throw new ApiError('BAD','El descanso debe quedar dentro del turno del día '+(i+1)+'.');
-    }
-    rows.push([id,i+1,h.entrada,h.salidaComida||'',h.entradaComida||'',h.salida,tol,new Date(),usuario,h.comidaCuenta===true,breakMinutes||'']);
-  });
-  const lock=LockService.getScriptLock();lock.waitLock(20000);
-  try{
-    const sh=hojaTurnos_(), last=sh.getLastRow();
-    const existing=last>=2?sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues():[];
-    const previous=existing.filter(x=>String(x[0]).trim().toUpperCase()===id),keep=existing.filter(x=>String(x[0]).trim().toUpperCase()!==id);
-    if(last>1) sh.getRange(2,1,last-1,TURNOS_HEADERS.length).clearContent();
-    if(keep.length) sh.getRange(2,1,keep.length,TURNOS_HEADERS.length).setValues(keep);
-    if(rows.length) sh.getRange(keep.length+2,1,rows.length,TURNOS_HEADERS.length).setValues(rows);
-    audit_(usuario,'GUARDAR_HORARIO',id,'',JSON.stringify({antes:previous,despues:rows}));
-    return {id,dias:rows.length,advertencias:advertenciasHorario_(rows)};
-  }finally{lock.releaseLock();}
-}
-function advertenciasHorario_(rows){
-  const year=new Date().getFullYear(),maxSemanal=year>=2030?40:year===2029?42:year===2028?44:year===2027?46:48,total={minutos:0},avisos=[];
-  rows.forEach(r=>{
-    const start=minutosHora_(r[2]),end0=minutosHora_(r[5]);if(start==null||end0==null)return;
-    const end=end0<=start?end0+1440:end0,elapsed=end-start;
-    let breakMinutes=0,bs=minutosHora_(r[3]),be=minutosHora_(r[4]);
-    if(bs!=null&&be!=null){if(bs<=start)bs+=1440;if(be<=start)be+=1440;if(be<=bs)be+=1440;breakMinutes=be-bs;}
-    else breakMinutes=Number(r[10])||0;
-    const work=elapsed-(r[9]===true?0:breakMinutes);total.minutos+=work;
-    let night=0;for(let m=start;m<end;m++){const t=m%1440;if(t>=1200||t<360)night++;}
-    const dailyLimit=night>=210?420:night?450:480;
-    if(work>dailyLimit)avisos.push('Día '+r[1]+': '+Math.round((work-dailyLimit)/60*10)/10+' h sobre el máximo diario de referencia.');
-  });
-  if(total.minutos>maxSemanal*60)avisos.push('La jornada semanal configurada supera '+maxSemanal+' h para '+year+'.');
-  return avisos;
-}
-function horarioDia_(id,fecha){
-  const mensual=horarioMensualDia_(id,fecha);
-  if(mensual.activo)return mensual.horario;
-  const d=+Utilities.formatDate(fecha,tz_(),'u'), semanal=hojaHorarioSemanal_(), lastSemanal=semanal.getLastRow();
-  if(lastSemanal>=2){
-    const data=semanal.getRange(2,1,lastSemanal-1,HORARIO_SEMANAL_HEADERS.length).getValues();
-    const matches=[];data.forEach((row,i)=>{if(String(row[0]||'').trim().toUpperCase()===id)matches.push({row,index:i+2});});
-    if(matches.length>1&&matches.some(x=>x.row[1]===true)){
-      matches.forEach(x=>{if(x.row[1]===true)validarFilaHorarioSemanal_(x.row,semanal,x.index,false);});
-      console.error('ID duplicado en la pestaña "'+HORARIO_SEMANAL_SHEET+'": '+id);
-      return null;
-    }
-    if(matches.length===1&&matches[0].row[1]===true){
-      const entry=matches[0],row=entry.row,error=validarFilaHorarioSemanal_(row,semanal,entry.index,false);
-      if(error){console.error('Horario semanal inválido para '+id+': '+error);return null;}
-      const semanaA=semanaHorarioA_(fecha,row[21]),indiceDia=(semanaA?1:8)+d;
-      if(row[indiceDia]!==true)return null;
-      return {entrada:horaTxt_(row[16]),salidaComida:'',entradaComida:'',salida:horaTxt_(row[17]),
-        tolerancia:row[19]===''||row[19]==null?15:+row[19],comidaCuenta:row[20]===true,breakMinutes:row[18]||''};
-    }
-  }
-  const sh=hojaTurnos_(), last=sh.getLastRow();
-  if(last<2) return null;
-  const row=sh.getRange(2,1,last-1,TURNOS_HEADERS.length).getValues().find(x=>String(x[0]).trim().toUpperCase()===id&&+x[1]===d);
-  return row?{entrada:horaTxt_(row[2]),salidaComida:horaTxt_(row[3]),entradaComida:horaTxt_(row[4]),salida:horaTxt_(row[5]),tolerancia:+row[6]||0,comidaCuenta:row[9]===true,breakMinutes:row[10]||''}:null;
 }
 function hojaRevisiones_(){
   const ss=ss_();let sh=ss.getSheetByName('Revisiones');
@@ -562,12 +321,6 @@ function filaRevision_(id){
   const vals=sh.getRange(2,1,last-1,REV_HEADERS.length).getValues();
   for(let i=0;i<vals.length;i++) if(String(vals[i][0])===id)return {sh,row:i+2,v:vals[i]};
   return null;
-}
-function sucPermitida_(p,id){
-  const emp=empMap_()[id];
-  if(!emp) throw new ApiError('NO_EMP','El empleado no existe.');
-  if(p.rol==='gerente'&&String(emp.s).toUpperCase()!==String(p.suc).toUpperCase()) throw new ApiError('AUTH_ADMIN','Sin permiso para esta sucursal.');
-  return emp;
 }
 function revisionesList_(p){
   const sh=hojaRevisiones_(),last=sh.getLastRow();if(last<2)return {revisiones:[]};
@@ -1141,47 +894,6 @@ function horarioEmpleadoEn_(horarios,id,fecha){
   historial.forEach(x=>{if(x.vigenteDesde<=fecha)actual=x;});
   return actual;
 }
-function horariosEmpleadoListar_(p){
-  if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para administrar horarios.');
-  const bd=empMap_(),historial=horariosEmpleadosPorEmpleado_(),out=[];
-  Object.keys(bd).forEach(id=>{
-    const emp=bd[id];
-    if(!emp.a||(p.rol==='gerente'&&String(emp.s).trim().toUpperCase()!==String(p.suc||'').trim().toUpperCase()))return;
-    const semanal=historial.semanales[id]||[],horario=semanal.length?semanal[semanal.length-1]:null;
-    const antiguo=horario?null:horarioEmpleadoEn_(historial,id,fk_(new Date()));
-    out.push({id,nombre:emp.n,sucursal:emp.s,puesto:emp.p||'',
-      dias:horario?horario.dias:null,entrada:antiguo?antiguo.entrada:'',salida:antiguo?antiguo.salida:'',
-      vigenteDesde:horario?horario.vigenteDesde:antiguo?antiguo.vigenteDesde:'',legacy:!horario&&!!antiguo});
-  });
-  out.sort((a,b)=>a.sucursal.localeCompare(b.sucursal)||a.nombre.localeCompare(b.nombre));
-  return {empleados:out};
-}
-function horarioEmpleadoGuardar_(r,p){
-  if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para editar horarios.');
-  const id=String(r.id||'').trim().toUpperCase(),emp=empMap_()[id];
-  if(!emp||!emp.a)throw new ApiError('NO_EMP','El empleado no existe o está dado de baja.');
-  if(p.rol==='gerente'&&String(emp.s).trim().toUpperCase()!==String(p.suc||'').trim().toUpperCase())
-    throw new ApiError('AUTH_ADMIN','Sin permiso para editar empleados de otra sucursal.');
-  const horario=horarioEmpleadoValidar_(r.entrada,r.salida,r.vigenteDesde);
-  const lock=LockService.getScriptLock();lock.waitLock(20000);
-  try{
-    guardarHorarioEmpleadoFila_(id,horario,p.u);
-    return {id,entrada:horario.entrada,salida:horario.salida,vigenteDesde:horario.vigenteDesde};
-  }finally{lock.releaseLock();}
-}
-function hojaTurnosEmpleados_(){
-  const ss=ss_();let sh=ss.getSheetByName('TurnosEmpleados');
-  if(!sh){
-    sh=ss.insertSheet('TurnosEmpleados');
-    sh.getRange(1,1,1,TURNOS_EMPLEADO_HEADERS.length).setValues([TURNOS_EMPLEADO_HEADERS]);
-    sh.setFrozenRows(1);sh.getRange('A:A').setNumberFormat('@');sh.getRange('B:B').setNumberFormat('yyyy-mm-dd');
-  }else{
-    const header=sh.getRange(1,1,1,TURNOS_EMPLEADO_HEADERS.length).getDisplayValues()[0];
-    if(TURNOS_EMPLEADO_HEADERS.some((x,i)=>String(header[i]||'')!==x))
-      throw new Error('La hoja TurnosEmpleados existe pero sus encabezados no coinciden.');
-  }
-  return sh;
-}
 function horarioSemanalValidar_(dias){
   if(!Array.isArray(dias)||dias.length!==7)throw new ApiError('BAD','El horario debe incluir los siete días de la semana.');
   return dias.map((dia,i)=>{
@@ -1211,26 +923,6 @@ function horariosSemanalesPorEmpleado_(){
   Object.keys(out).forEach(id=>out[id].sort((a,b)=>a.vigenteDesde.localeCompare(b.vigenteDesde)));
   return out;
 }
-function horarioSemanalGuardar_(r,p){
-  if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para administrar horarios.');
-  const id=String(r.id||'').trim().toUpperCase(),emp=empMap_()[id],vigenteDesde=String(r.vigenteDesde||'').trim();
-  if(!emp||!emp.a)throw new ApiError('NO_EMP','El empleado no existe o está dado de baja.');
-  if(p.rol==='gerente'&&String(emp.s).trim().toUpperCase()!==String(p.suc||'').trim().toUpperCase())
-    throw new ApiError('AUTH_ADMIN','Sin permiso para editar empleados de otra sucursal.');
-  if(!fechaISOValida_(vigenteDesde))throw new ApiError('BAD','Selecciona una fecha de vigencia válida.');
-  const dias=horarioSemanalValidar_(r.dias);
-  if(!dias.some(x=>x.entrada))throw new ApiError('BAD','Asigna al menos un día laborable.');
-  const lock=LockService.getScriptLock();lock.waitLock(20000);
-  try{
-    const sh=hojaTurnosEmpleados_(),last=sh.getLastRow(),rows=last>1?
-      sh.getRange(2,1,last-1,TURNOS_EMPLEADO_HEADERS.length).getValues():[];
-    const index=rows.findIndex(x=>String(x[0]||'').trim().toUpperCase()===id&&fk_(x[1])===vigenteDesde);
-    const row=[id,Utilities.parseDate(vigenteDesde,tz_(),'yyyy-MM-dd'),JSON.stringify(dias),new Date(),p.u];
-    if(index>=0)sh.getRange(index+2,1,1,row.length).setValues([row]);else sh.appendRow(row);
-    audit_(p.u,'GUARDAR_HORARIO_SEMANAL',id,'',JSON.stringify({vigenteDesde,dias}));
-    return {id,vigenteDesde,dias};
-  }finally{lock.releaseLock();}
-}
 function normalizarEncabezadoHorario_(v){
   return String(v||'').replace(/^\uFEFF/,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'');
 }
@@ -1241,84 +933,6 @@ function fechaHorarioImportada_(value,defaultDate){
   if(fechaISOValida_(text))return text;
   const m=text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   return m?m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2):'';
-}
-function filasHorarioImportadas_(r){
-  if(r.spreadsheetId){
-    const match=String(r.spreadsheetId).match(/[-\w]{20,}/);
-    if(!match)throw new ApiError('BAD','La URL o el ID de Google Sheets no es válido.');
-    const book=SpreadsheetApp.openById(match[0]),sheet=book.getSheets()[0];
-    if(!sheet)throw new ApiError('BAD','La hoja de cálculo no contiene pestañas.');
-    return sheet.getDataRange().getValues();
-  }
-  const name=String(r.fileName||'').trim(),encoded=String(r.fileBase64||'');
-  if(!name||!encoded)throw new ApiError('BAD','Selecciona un archivo CSV, TSV o Excel .xlsx.');
-  if(encoded.length>6000000)throw new ApiError('BAD','El archivo supera el límite de 4.5 MB.');
-  let bytes;
-  try{bytes=Utilities.base64Decode(encoded);}catch(e){throw new ApiError('BAD','No se pudo leer el archivo enviado.');}
-  if(/\.xlsx$/i.test(name)){
-    let file=null;
-    try{
-      file=DriveApp.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));
-      const book=leerLibroHorario_(file),sheet=book.hojas[0];
-      return sheet?sheet.valores:[];
-    }finally{if(file)file.setTrashed(true);}
-  }
-  if(!/\.(csv|tsv)$/i.test(name))throw new ApiError('BAD','Usa un archivo .xlsx, .csv o .tsv.');
-  const text=Utilities.newBlob(bytes).getDataAsString('UTF-8');
-  return Utilities.parseCsv(text,/\.tsv$/i.test(name)?'\t':',');
-}
-function horariosSemanalesImportar_(r,p){
-  if(p.rol!=='admin'&&p.rol!=='gerente')throw new ApiError('AUTH_ADMIN','Sin permiso para importar horarios.');
-  const values=filasHorarioImportadas_(r);
-  if(values.length<2)throw new ApiError('BAD','El archivo no contiene filas de horarios.');
-  if(values.length>1001)throw new ApiError('BAD','La importación admite hasta 1000 filas por archivo.');
-  const headers=values[0].map(normalizarEncabezadoHorario_),indexes={};
-  headers.forEach((x,i)=>{if(x)indexes[x]=i;});
-  if(indexes.ID_EMPLEADO==null&&indexes.ID==null)throw new ApiError('BAD','Falta la columna ID_EMPLEADO.');
-  const idIndex=indexes.ID_EMPLEADO==null?indexes.ID:indexes.ID_EMPLEADO;
-  const dateIndex=indexes.FECHA_VIGENCIA;
-  const dayIndexes=DIAS_TURNO.map(day=>[indexes[day+'_ENTRADA'],indexes[day+'_SALIDA']]);
-  if(dayIndexes.some(pair=>pair[0]==null||pair[1]==null))
-    throw new ApiError('BAD','Faltan columnas de entrada/salida de uno o más días; descarga el formato desde Administración.');
-  const defaultDate=fechaHorarioImportada_(r.vigenteDesde,'');
-  const bd=empMap_(),seen={},items=[];
-  for(let i=1;i<values.length;i++){
-    const row=values[i];
-    if(!row.some(x=>String(x==null?'':x).trim()))continue;
-    const id=String(row[idIndex]||'').trim().toUpperCase();
-    const vigenteDesde=fechaHorarioImportada_(dateIndex==null?'':row[dateIndex],defaultDate);
-    if(!/^[A-Z0-9]{3,12}$/.test(id))throw new ApiError('BAD','ID de empleado inválido en fila '+(i+1)+'.');
-    if(!fechaISOValida_(vigenteDesde))throw new ApiError('BAD','Fecha de vigencia inválida en fila '+(i+1)+'.');
-    const emp=bd[id];
-    if(!emp||!emp.a)throw new ApiError('NO_EMP','El empleado '+id+' no existe o está dado de baja (fila '+(i+1)+').');
-    if(p.rol==='gerente'&&String(emp.s).trim().toUpperCase()!==String(p.suc||'').trim().toUpperCase())
-      throw new ApiError('AUTH_ADMIN','El empleado '+id+' no pertenece a tu sucursal (fila '+(i+1)+').');
-    const key=id+'|'+vigenteDesde;
-    if(seen[key])throw new ApiError('BAD','ID duplicado para la misma vigencia en fila '+(i+1)+'.');
-    seen[key]=true;
-    const dias=horarioSemanalValidar_(dayIndexes.map(pair=>({entrada:horaLimpieza_(row[pair[0]]),salida:horaLimpieza_(row[pair[1]])})));
-    if(!dias.some(x=>x.entrada))throw new ApiError('BAD','El empleado '+id+' no tiene días laborables (fila '+(i+1)+').');
-    items.push({id,vigenteDesde,dias});
-  }
-  if(!items.length)throw new ApiError('BAD','No se encontraron horarios para importar.');
-  const lock=LockService.getScriptLock();lock.waitLock(20000);
-  try{
-    const sh=hojaTurnosEmpleados_(),last=sh.getLastRow(),rows=last>1?
-      sh.getRange(2,1,last-1,TURNOS_EMPLEADO_HEADERS.length).getValues():[];
-    const nuevas=[],indices={};
-    rows.forEach((row,index)=>{indices[String(row[0]||'').trim().toUpperCase()+'|'+fk_(row[1])]=index;});
-    items.forEach(item=>{
-      const record=[item.id,Utilities.parseDate(item.vigenteDesde,tz_(),'yyyy-MM-dd'),JSON.stringify(item.dias),new Date(),p.u];
-      const index=indices[item.id+'|'+item.vigenteDesde];
-      if(index==null){indices[item.id+'|'+item.vigenteDesde]=rows.length+nuevas.length;nuevas.push(record);}
-      else if(index<rows.length)rows[index]=record;
-      else nuevas[index-rows.length]=record;
-    });
-    if(rows.length)sh.getRange(2,1,rows.length,TURNOS_EMPLEADO_HEADERS.length).setValues(rows);
-    if(nuevas.length)sh.getRange(rows.length+2,1,nuevas.length,TURNOS_EMPLEADO_HEADERS.length).setValues(nuevas);
-    audit_(p.u,'IMPORTAR_HORARIOS_SEMANALES','', '',JSON.stringify({cantidad:items.length,desde:items.map(x=>x.vigenteDesde).sort()[0]}));
-    return {importados:items.length};
-  }finally{lock.releaseLock();}
 }
 function prepararVinculoCuentasAdmin(){
   const sh=ss_().getSheetByName('admin');
@@ -1440,10 +1054,6 @@ function configuracionInicial(){
   hojaRevisiones_();hojaAuditoria_();hojaLimpieza_();
   instalarDisparadores(); if(!ss.getSheetByName('Reporte')) prepararReporte();
   bump_(); Logger.log('Listo. Ahora implementa la web app.');
-}
-function prepararHorarioSemanal(){
-  sincronizarEmpleadosHorarioSemanal_();
-  Logger.log('Pestaña "'+HORARIO_SEMANAL_SHEET+'" lista y sincronizada con los empleados de BD.');
 }
 function carpetaRespaldos_(){
   const file=DriveApp.getFileById(CFG.CLIENT_SS),parents=file.getParents(),parent=parents.hasNext()?parents.next():DriveApp.getRootFolder();
