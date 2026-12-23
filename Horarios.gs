@@ -242,7 +242,7 @@ function mesTextoHorario_(texto){
 function periodoEnLibroHorario_(libro,nombreArchivo){
   const texto=normalizarNombreHorario_(libro.hojas.map(h=>h.valores.map(r=>r.join(' ')).join(' ')).join(' '));
   const mesContenido=mesTextoHorario_(texto);
-  return mesContenido||mesTextoHorario_(nombreArchivo||'');
+  return mesTextoHorario_(nombreArchivo||'')||mesContenido;
 }
 function fechaUTCHorario_(fecha){
   return fecha.getUTCFullYear()+'-'+('0'+(fecha.getUTCMonth()+1)).slice(-2)+'-'+('0'+fecha.getUTCDate()).slice(-2);
