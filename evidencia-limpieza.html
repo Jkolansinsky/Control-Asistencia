@@ -22,7 +22,11 @@
         <div id="areasGrid" class="areas-grid"></div>
         <label id="otherAreaLabel" hidden>Especifica el área <input id="otherArea" maxlength="100" placeholder="Escribe el área que falta"></label>
         <label>Comentarios <textarea id="comments" rows="3" maxlength="2000" placeholder="Comentarios opcionales"></textarea></label>
-        
+        <label>Elegir fotografías <input id="photoInput" type="file" accept="image/*" multiple></label>
+        <div class="row">
+          <button id="openEvidenceCamera" type="button" class="btn-info">📷 Tomar fotos</button>
+          <button id="captureEvidencePhoto" type="button" class="btn-positive" hidden>Capturar foto</button>
+        </div>
         <div class="cam scan" id="evidenceCamera" style="height:280px" hidden>
           <video id="evidenceVideo" playsinline muted autoplay></video>
         </div>
@@ -31,11 +35,7 @@
         <div id="photoGrid" class="photo-grid"></div>
         <button id="sendEvidence" class="btn-positive">Enviar evidencia</button>
         <p id="sendStatus" role="status"></p>
-        <label>Elegir fotografías <input id="photoInput" type="file" accept="image/*" multiple></label>
-        <div class="row">
-          <button id="openEvidenceCamera" type="button" class="btn-info">📷 Tomar fotos</button>
-          <button id="captureEvidencePhoto" type="button" class="btn-positive" hidden>Capturar foto</button>
-        </div>
+        
       </div>
     </section>
 
