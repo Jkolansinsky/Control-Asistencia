@@ -235,10 +235,14 @@ function leerLibroHorario_(file){
     })};
   }finally{if(tempId)DriveApp.getFileById(tempId).setTrashed(true);}
 }
-function periodoEnLibroHorario_(libro){
+function mesTextoHorario_(texto){
+  const normalizado=normalizarNombreHorario_(texto);
+  return HORARIOS_MESES.findIndex(m=>normalizado.indexOf(m)>=0)+1;
+}
+function periodoEnLibroHorario_(libro,nombreArchivo){
   const texto=normalizarNombreHorario_(libro.hojas.map(h=>h.valores.map(r=>r.join(' ')).join(' ')).join(' '));
-  const idx=HORARIOS_MESES.findIndex(m=>texto.indexOf(m)>=0);
-  return idx<0?0:idx+1;
+  const mesContenido=mesTextoHorario_(texto);
+  return mesContenido||mesTextoHorario_(nombreArchivo||'');
 }
 function fechaUTCHorario_(fecha){
   return fecha.getUTCFullYear()+'-'+('0'+(fecha.getUTCMonth()+1)).slice(-2)+'-'+('0'+fecha.getUTCDate()).slice(-2);
@@ -565,13 +569,17 @@ function horariosMensualesImportar_(r,p){
   const count=publicarHorariosMensuales_(items,p,firma,true);
   return {importados:count,periodos:Object.keys(byPeriod).sort(),pestana:HORARIOS_MES_SHEET};
 }
-function tipoPlantillaHorario_(libro){
-  const text=normalizarNombreHorario_(libro.hojas.map(hoja=>hoja.valores.slice(0,5).map(row=>row.join(' ')).join(' ')).join(' '));
-  if(/EQUIPO\s*1\s+DOMINGO/.test(text))return 'DOMINGO_EQUIPO1';
-  if(/EQUIPO\s*2\s+DOMINGO/.test(text))return 'DOMINGO_EQUIPO2';
+function tipoPorTextoPlantillaHorario_(text){
+  if(/EQUIPO\s*1\s+DOMINGO|DOMINGO\s+EQUIPO\s*1/.test(text))return 'DOMINGO_EQUIPO1';
+  if(/EQUIPO\s*2\s+DOMINGO|DOMINGO\s+EQUIPO\s*2/.test(text))return 'DOMINGO_EQUIPO2';
   if(text.indexOf('VIERNES')>=0)return 'VIERNES';
   if(text.indexOf('LUNES A JUEVES')>=0||/\bL J\b/.test(text))return 'L-J';
   return '';
+}
+function tipoPlantillaHorario_(libro,nombreArchivo){
+  const text=normalizarNombreHorario_(libro.hojas.map(hoja=>hoja.valores.slice(0,5).map(row=>row.join(' ')).join(' ')).join(' '));
+  return tipoPorTextoPlantillaHorario_(text)||
+    tipoPorTextoPlantillaHorario_(normalizarNombreHorario_(nombreArchivo||''));
 }
 function horariosPlantillasImportar_(r,p){
   validarAccesoHorariosMensuales_(p,'importar');
@@ -591,10 +599,10 @@ function horariosPlantillasImportar_(r,p){
     const tipoFirma=Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes));
     try{
       file=DriveApp.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));
-      const libro=leerLibroHorario_(file),tipo=tipoPlantillaHorario_(libro);
+      const libro=leerLibroHorario_(file),tipo=tipoPlantillaHorario_(libro,name);
       if(!tipo)throw new ApiError('BAD','No se pudo identificar el tipo de horario de "'+name+'".');
       if(grupo[tipo])throw new ApiError('BAD','Seleccionaste más de un archivo para '+tipo+'.');
-      if(periodoEnLibroHorario_(libro)!==+periodo.slice(5,7))
+      if(periodoEnLibroHorario_(libro,name)!==+periodo.slice(5,7))
         throw new ApiError('BAD','El mes del archivo "'+name+'" no coincide con '+periodo+'.');
       grupo[tipo]={libro,nombre:name};libros.push(libro);firmas.push(tipo+':'+tipoFirma);
     }finally{if(file)file.setTrashed(true);}
@@ -654,7 +662,7 @@ function sincronizarHorariosDrive_(){
         HORARIOS_TIPOS.forEach(t=>{libros[t]=leerLibroHorario_(grupo[t].file);});
         const mes=+periodo.slice(5,7);
         HORARIOS_TIPOS.forEach(t=>{
-          const encontrado=periodoEnLibroHorario_(libros[t]);
+          const encontrado=periodoEnLibroHorario_(libros[t],grupo[t].file.getName());
           if(encontrado!==mes)throw new Error('El nombre del archivo indica '+periodo+', pero no se pudo confirmar ese mes en "'+grupo[t].file.getName()+'".');
         });
         const roles=mapaColoresHorarios_(HORARIOS_TIPOS.map(t=>libros[t]));
