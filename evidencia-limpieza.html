@@ -71,7 +71,7 @@
 <script type="module">
 import {CFG,call,sync,login,loadFace,describe,match} from './core.js';
 const $=i=>document.getElementById(i),pause=ms=>new Promise(r=>setTimeout(r,ms));
-const AREAS=['Barrer','Trapear','Estacionamiento','Limpieza de Maquinas','Limpieza de Ciber','Lavado de Baño','Limpieza de Mostrador','Papeleria','Area de engargolados','Acomodar Merma','Limpieza Cirtales y Pasillo','Lavado de piso tachonado','Filtros de Aire','Bodega','Planta alta','Otra area'];
+const AREAS=['Barrer','Trapear','Estacionamiento','Limpieza de Maquinas','Limpieza de Ciber','Lavado de Baño','Limpieza de Mostrador','Papeleria','Area de engargolados','Acomodar Merma','Limpieza Cristales y Pasillo','Lavado de piso tachonado','Filtros de Aire','Bodega','Planta alta','Otra area'];
 let employees=[],selectedEmployee=null,photos=[],stream=null,evidenceStream=null,reportToken=sessionStorage.getItem('limpieza_rep_token'),reportInfo=JSON.parse(sessionStorage.getItem('limpieza_rep_info')||'null');
 
 function showTab(tab){
